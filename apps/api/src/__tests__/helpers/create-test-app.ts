@@ -343,6 +343,7 @@ async function assertSoleRunOwnership(redisService: RedisService): Promise<void>
 // (env'den OKUNMAZ, K-A8 emsali — eşik gevşetilemez disiplini).
 
 import type { Server } from 'node:http'
+import type { PasswordBreachChecker } from '@arkesoft/integrations'
 import type { Writable } from 'node:stream'
 
 import { Module } from '@nestjs/common'
@@ -353,6 +354,7 @@ import type { Logger } from 'pino'
 import { z } from 'zod'
 
 import { AppModule } from '../../app.module.js'
+import { PASSWORD_BREACH_CHECKER } from '../../auth/password-policy/breach-check.provider.js'
 import { AuthPrismaClientResource } from '../../auth/auth.module.js'
 import type { ApiEnv } from '../../config/api-env.js'
 import { API_ENV } from '../../config/config.tokens.js'
@@ -425,6 +427,7 @@ async function flushRateLimitCounters(apiEnv: ApiEnv, redisService: RedisService
 }
 
 export type CreateTestAppOptions = {
+  readonly passwordBreachChecker?: PasswordBreachChecker
   /** Bellek stream'i — verilirse pino buraya yazar (AC9/AC10 NDJSON parse). */
   readonly stream?: Writable
   /** `API_ENV` provider'ının TAMAMINI override eder — `parseEnv` çağrılmaz. */
@@ -488,6 +491,12 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
   const moduleBuilder = Test.createTestingModule({
     imports: [rootModule],
   })
+
+  moduleBuilder
+    .overrideProvider(PASSWORD_BREACH_CHECKER)
+    .useValue(
+      options.passwordBreachChecker ?? { check: () => Promise.resolve({ outcome: 'clean' }) },
+    )
 
   if (options.apiEnv !== undefined) {
     moduleBuilder.overrideProvider(API_ENV).useValue(options.apiEnv)

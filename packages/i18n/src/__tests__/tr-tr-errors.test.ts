@@ -19,8 +19,11 @@ import { diffCatalogAgainstKeys } from '../catalog-diff.js'
 import { TR_TR_ERROR_MESSAGES } from '../tr-tr-errors.js'
 
 describe('TR_TR_ERROR_MESSAGES', () => {
-  it('tam olarak 35 anahtar taşır', () => {
-    expect(Object.keys(TR_TR_ERROR_MESSAGES)).toHaveLength(35)
+  // ⭐⭐ ADDITIVE GÜNCELLEME (ROADMAP v0.0.15.2, T-029/S2, architect A-A29-6) —
+  // BU BİR GEVŞETME DEĞİL: 35 → 37, iki YENİ anahtar eklendiği için
+  // (errors.auth.passwordPolicyNotMet, errors.auth.passwordBreached).
+  it('tam olarak 37 anahtar taşır', () => {
+    expect(Object.keys(TR_TR_ERROR_MESSAGES)).toHaveLength(37)
   })
 
   it('⚠ hiçbir değer boş dize DEĞİL', () => {
@@ -69,5 +72,17 @@ describe('TR_TR_ERROR_MESSAGES', () => {
     expect(TR_TR_ERROR_MESSAGES['errors.auth.invalidPassword']).toBe(
       'Şifreniz doğrulanamadı. Tekrar deneyin.',
     )
+  })
+
+  // ROADMAP v0.0.15.2, T-029/S2, architect A-A29-6 — iki YENİ metin KASITLI
+  // OLARAK FARKLI (oracle riski yok, AC-3'ün "ayrı kod" şartının kullanıcıya
+  // dönük yüzü) ve sayısal politika değeri (minLength/maxLength) TAŞIMAZ.
+  it('passwordPolicyNotMet ve passwordBreached FARKLI metin taşır ve sayısal değer İÇERMEZ', () => {
+    const policyText = TR_TR_ERROR_MESSAGES['errors.auth.passwordPolicyNotMet']
+    const breachedText = TR_TR_ERROR_MESSAGES['errors.auth.passwordBreached']
+
+    expect(policyText).not.toBe(breachedText)
+    expect(/\d/.test(policyText)).toBe(false)
+    expect(/\d/.test(breachedText)).toBe(false)
   })
 })

@@ -7,3 +7,6 @@ export const PACKAGE_NAME = '@arkesoft/integrations'
 
 /** {@link PACKAGE_NAME} değerinin literal tipi. */
 export type PackageName = typeof PACKAGE_NAME
+
+export { createHibpPasswordBreachChecker } from './breach-check/hibp/adapter.js'
+export type { PasswordBreachChecker, PasswordBreachResult } from './breach-check/types.js'

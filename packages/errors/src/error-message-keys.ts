@@ -12,19 +12,26 @@
 // + zod, hata SINIFI tanımlamaz (CLAUDE.md §3 sorumluluk tablosu:
 // `packages/errors` "domain hatası tanımı yapmaz").
 //
-// ⚠⚠ 37 KOD → 35 ANAHTAR (çok-bire, KASITLI). Dağılım (ölçüldü):
-//   - 32 × `apps/api/src/errors/domain/*.error.ts` (benzersiz kod/anahtar,
-//     bijektif — grep ile doğrulandı)
+// ⚠⚠ 39 KOD → 37 ANAHTAR (çok-bire, KASITLI). Dağılım (ölçüldü):
+//   - 34 × `apps/api/src/errors/domain/*.error.ts` (benzersiz kod/anahtar,
+//     bijektif — grep ile doğrulandı). 32'si T-027/S2'den; + 2'si ROADMAP
+//     v0.0.15.2, T-029/S2 (architect A-A29-6): `PASSWORD_POLICY_NOT_MET` →
+//     `errors.auth.passwordPolicyNotMet` (AC-1'in "her eksen için ayrı vaka"
+//     şartı ayrı bir TEST VAKASI'dır, ayrı bir TEL KODU DEĞİL ⇒
+//     minLength/maxLength/complexity üç eksen TEK koda toplanır) ve
+//     `PASSWORD_BREACHED` → `errors.auth.passwordBreached` (AC-3: politika
+//     hatasından BİLİNÇLİ OLARAK AYRI kod). İkisi de kendi YENİ anahtarını
+//     taşır — ⭐⭐ BU BİR GEVŞETME DEĞİL, additive güncelleme.
 //   - 1 × `apps/storefront/src/themes/registry.ts:172-174`
 //     (`THEME_RESOLUTION_FAILED` → `errors.theme.resolutionFailed`)
 //   - 2 × jenerik (`error-body.ts`: `HTTP_EXCEPTION`/`errors.http.generic`,
 //     `INTERNAL_ERROR`/`errors.internal.unknown`)
-//   32 + 1 + 2 = 35 BENZERSİZ anahtar — `docs/ux/T-027.md`'nin 35 satırlık
-//   tablosuyla birebir (`po`'nun ölçümüyle de uyuşuyor).
+//   34 + 1 + 2 = 37 BENZERSİZ anahtar (T-027/S2'nin 35 satırlık tablosu + bu
+//   Task'ın 2 yeni anahtarı).
 //   - + 2 × `Money` programcı hatası (S5b'de doğacak: `FRACTIONAL_MINOR_UNIT`,
 //     `CURRENCY_MISMATCH`) — ikisi de kullanıcı hatası DEĞİL, programcı hatası
 //     ⇒ mevcut `errors.internal.unknown` anahtarına eşlenir, YENİ anahtar
-//     AÇMAZ. 35 + 2 = 37 KOD, anahtar kümesi 35'TE KALIR.
+//     AÇMAZ. 37 + 2 = 39 KOD, anahtar kümesi 37'DE KALIR.
 //
 // A-PO27-2 (BAĞLAYICI, po): bu dosya "her defter kodunun bir yazıcısı var"
 // testi YAZMAZ — 2 `Money` kodunun yazıcıları henüz doğmadı (S5b), böyle bir
@@ -34,7 +41,7 @@
 import { z } from 'zod'
 
 /**
- * Kapalı anahtar kümesi — TAM OLARAK 35 benzersiz i18n anahtarı. Yeni bir
+ * Kapalı anahtar kümesi — TAM OLARAK 37 benzersiz i18n anahtarı. Yeni bir
  * domain hatası eklemek bu listeyi BÜYÜTMEZ; yeni bir KULLANICI METNİ
  * eklemek gerekiyorsa buraya satır eklenir (ve `packages/i18n`'in `tr-TR`
  * kataloğu, S5a, o anahtarın karşılığını taşımak ZORUNDADIR —
@@ -46,6 +53,8 @@ const ERROR_MESSAGE_KEY_VALUES = [
   'errors.auth.crossSiteRequestRejected',
   'errors.auth.emailNotVerified',
   'errors.auth.invalidPassword',
+  'errors.auth.passwordBreached',
+  'errors.auth.passwordPolicyNotMet',
   'errors.auth.providerFailed',
   'errors.auth.rateLimitExceeded',
   'errors.auth.rateLimitStoreUnavailable',
@@ -95,15 +104,15 @@ export const errorMessageKeySchema = z.enum(ERROR_MESSAGE_KEY_VALUES)
 export type ErrorMessageKey = z.infer<typeof errorMessageKeySchema>
 
 /**
- * Kod → i18n anahtarı kayıt defteri. TAM OLARAK 37 kod taşır (yukarıdaki
- * dağılım), değerleri 35 benzersiz `ErrorMessageKey`'e indirgenir.
+ * Kod → i18n anahtarı kayıt defteri. TAM OLARAK 39 kod taşır (yukarıdaki
+ * dağılım), değerleri 37 benzersiz `ErrorMessageKey`'e indirgenir.
  *
  * `satisfies Record<string, ErrorMessageKey>` — her değerin kapalı kümenin
  * ÜYESİ olduğunu derleme zamanında zorlar; kümede olmayan bir anahtar
  * yazılırsa `tsc --noEmit` HATA verir.
  */
 export const ERROR_MESSAGE_KEYS = {
-  // 32 × apps/api/src/errors/domain/*.error.ts (bijektif — grep ile ölçüldü)
+  // 34 × apps/api/src/errors/domain/*.error.ts (bijektif — grep ile ölçüldü)
   ACCOUNT_TEMPORARILY_LOCKED: 'errors.auth.accountTemporarilyLocked',
   ALREADY_MEMBER: 'errors.member.alreadyMember',
   AUTH_PROVIDER_FAILED: 'errors.auth.providerFailed',
@@ -120,6 +129,14 @@ export const ERROR_MESSAGE_KEYS = {
   JOB_TYPE_NOT_REGISTERED: 'errors.job.enqueueFailed',
   MAIL_DELIVERY_FAILED: 'errors.mail.deliveryFailed',
   OWNER_MEMBERSHIP_PROTECTED: 'errors.member.ownerMembershipProtected',
+
+  // 2 × apps/api/src/errors/domain/{password-breached,password-policy-violation}.error.ts
+  // (ROADMAP v0.0.15.2, T-029/S2, architect A-A29-6) — ikisi de kendi YENİ
+  // anahtarını taşır; fırlatan guard apps/api/src/auth/password-policy/*'de
+  // (S6/S7, bu dosyanın DIŞINDA).
+  PASSWORD_BREACHED: 'errors.auth.passwordBreached',
+  PASSWORD_POLICY_NOT_MET: 'errors.auth.passwordPolicyNotMet',
+
   PENDING_INVITATION_LIMIT_REACHED: 'errors.member.pendingInvitationLimitReached',
   PERMISSION_DENIED: 'errors.authz.permissionDenied',
   PLATFORM_ADMIN_REQUIRED: 'errors.platform.adminRequired',

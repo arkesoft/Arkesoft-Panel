@@ -16,15 +16,21 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json --declaration --declarationMap",
+    "build": "tsc -p tsconfig.build.json --declaration --declarationMap",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "clean": "rm -rf dist .turbo"
+    "clean": "rm -rf dist .turbo",
+    "test": "vitest run",
+    "test:contract": "vitest run src/breach-check/hibp/__tests__/contract.test.ts"
+  },
+  "dependencies": {
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@arkesoft/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

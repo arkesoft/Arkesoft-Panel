@@ -1,0 +1,18 @@
+{
+  // Derleme projesi: yalnızca src/ TypeScript kaynaklarını dist/'e üretir.
+  // Testler (`src/**/__tests__/**`) derlenmez — paket yalnızca üretim kodunu
+  // dağıtır (packages/errors/tsconfig.build.json deseninin kopyası).
+  //
+  // GEREKÇE (ROADMAP v0.0.15.2, T-029/S4): dışlama deseni `src/__tests__`
+  // DEĞİL `src/**/__tests__/**` — bu paketin adaptör testleri CLAUDE.md §8
+  // reçetesine göre `src/<domain>/<provider>/__tests__/contract.test.ts`
+  // altında iç içe yaşayacak (düz `src/__tests__` değil).
+  "extends": "@arkesoft/config/tsconfig/node.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "tsBuildInfoFile": "dist/.tsbuildinfo"
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "src/**/__tests__/**"]
+}

@@ -263,6 +263,86 @@ describe('RateLimitGuard — birim (mock RateLimitService, Redis YOK)', () => {
     expect(checkAndIncrement).toHaveBeenCalledTimes(2)
   })
 
+  // ROADMAP v0.0.15.2, T-029/S3 (architect KARAR 7 / R-A29-2) —
+  // `resetTokenBody` kapsamı: gövdenin `token` alanı HAM, OPAK dize olarak
+  // HESAP kapsamı olur. `twoFactorChallengeOrSession` İLE AYNI ilke —
+  // decode/doğrulama guard'IN İŞİ DEĞİL.
+  it('`resetTokenBody` kapsamı (POST /auth/reset-password): gövdede token VARSA onun değeri HESAP kapsamı olur', async () => {
+    const checkAndIncrement = vi
+      .fn()
+      .mockResolvedValue({ exceeded: false, retryAfterSeconds: 3600 })
+    const service = buildFakeRateLimitService(checkAndIncrement)
+    const guard = new RateLimitGuard(service, BASE_ENV)
+
+    const req: FakeRequest = {
+      method: 'POST',
+      url: '/auth/reset-password',
+      body: { token: 'reset-token-abc', newPassword: TEST_PASSWORD },
+      headers: {},
+      socket: { remoteAddress: '10.0.0.1' },
+    }
+
+    await expect(runWithStore(() => guard.canActivate(fakeExecutionContext(req)))).resolves.toBe(
+      true,
+    )
+    expect(checkAndIncrement).toHaveBeenCalledTimes(2)
+  })
+
+  it('`resetTokenBody` kapsamı: gövdede token YOKSA → yalnızca IP kapsamı artırılır (hesap kapsamı ATLANIR)', async () => {
+    const checkAndIncrement = vi
+      .fn()
+      .mockResolvedValue({ exceeded: false, retryAfterSeconds: 3600 })
+    const service = buildFakeRateLimitService(checkAndIncrement)
+    const guard = new RateLimitGuard(service, BASE_ENV)
+
+    const req: FakeRequest = {
+      method: 'POST',
+      url: '/auth/reset-password',
+      body: { newPassword: TEST_PASSWORD },
+      headers: {},
+      socket: { remoteAddress: '10.0.0.1' },
+    }
+
+    await expect(runWithStore(() => guard.canActivate(fakeExecutionContext(req)))).resolves.toBe(
+      true,
+    )
+    expect(checkAndIncrement).toHaveBeenCalledTimes(1)
+  })
+
+  // DERLEME KANITI'nın TAMAMLAYICISI — RUNTIME kanıtı: `resetTokenBody`
+  // kapsamı hiçbir decode/JWT-parse/URL-decode ADIMI içermez. Token BİLEREK
+  // geçerli bir JWT/base64 BİÇİMİNDE DEĞİL ("###"/"===" gibi hiçbir
+  // kod çözücünün KABUL ETMEYECEĞİ karakterler taşıyor) — guard bunu
+  // ÇÖZMEYE ÇALIŞMADAN, OLDUĞU GİBİ `buildScopeKey`'e taşırsa İKİ
+  // `checkAndIncrement` çağrısı da (`fakeExecutionContext`'in `buildScopeKey`
+  // sahtesi `rawValue`'yu anahtara DOĞRUDAN gömer) bu opak dizeyi TAŞIR;
+  // decode DENENSEYDİ bu dize bir hata FIRLATIRDI (geçersiz JWT/base64),
+  // guard'ın `true` DÖNMESİ decode'un HİÇ ÇALIŞMADIĞININ dolaylı kanıtıdır.
+  it('`resetTokenBody` kapsamı OPAKTIR: decode/parse DENENMEZ (geçersiz JWT/base64 biçimi bile FIRLATMAZ)', async () => {
+    const seenKeys: string[] = []
+    const checkAndIncrement = vi.fn().mockImplementation((key: { key: string }) => {
+      seenKeys.push(key.key)
+      return Promise.resolve({ exceeded: false, retryAfterSeconds: 3600 })
+    })
+    const service = buildFakeRateLimitService(checkAndIncrement)
+    const guard = new RateLimitGuard(service, BASE_ENV)
+
+    const opaqueToken = 'not-a-jwt###garbage===value'
+    const req: FakeRequest = {
+      method: 'POST',
+      url: '/auth/reset-password',
+      body: { token: opaqueToken, newPassword: TEST_PASSWORD },
+      headers: {},
+      socket: { remoteAddress: '10.0.0.1' },
+    }
+
+    await expect(runWithStore(() => guard.canActivate(fakeExecutionContext(req)))).resolves.toBe(
+      true,
+    )
+    expect(checkAndIncrement).toHaveBeenCalledTimes(2)
+    expect(seenKeys.some((key) => key.includes(opaqueToken))).toBe(true)
+  })
+
   it('HESAP eşik AŞILDI → RateLimitExceededError(scope="account")', async () => {
     let callIndex = 0
     const checkAndIncrement = vi.fn().mockImplementation(() => {
@@ -1023,6 +1103,51 @@ describe('AC7 — şifre sıfırlama eşiği (K3, request-password-reset: 3/saat
     }
 
     const fourth = await request(httpServer()).post('/auth/request-password-reset').send({ email })
+
+    expect(fourth.status).toBe(429)
+    expect(fourth.headers['retry-after']).toBeDefined()
+  })
+})
+
+// ROADMAP v0.0.15.2, T-029/S3 (architect KARAR 7 / R-A29-2) — `POST
+// /auth/reset-password` ARTIK oran sınırlı (önceden SINIRSIZDI, dosya başı
+// GÜNCELLEME yorumuna bkz `rate-limit.policy.ts`). Kendi `beforeAll`/
+// `afterAll`'u (AYRI `createTestApp()`) — bu bloğun IP sayacı DİĞER
+// bloklarla ÇAPRAZLANMASIN (`platform:auth:*` flush, dosya başı yorumu).
+describe('AC7 — şifre sıfırlama ONAYI eşiği (K3, reset-password: 3/saat, ROADMAP v0.0.15.2 T-029/S3)', () => {
+  let app: Awaited<ReturnType<typeof createTestApp>>['app'] | undefined
+
+  beforeAll(async () => {
+    const testApp = await createTestApp()
+    app = testApp.app
+  })
+
+  afterAll(async () => {
+    if (app !== undefined) {
+      await app.close()
+    }
+  })
+
+  function httpServer(): Server {
+    if (app === undefined) {
+      throw new Error('test uygulaması henüz kurulmadı')
+    }
+    return app.getHttpServer()
+  }
+
+  it('4. istek 429 (hesap başına 3/saat, AYNI opak token)', async () => {
+    const token = `s3-reset-token-${randomUUID()}`
+
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      const response = await request(httpServer())
+        .post('/auth/reset-password')
+        .send({ token, newPassword: TEST_PASSWORD })
+      expect(response.status).not.toBe(429)
+    }
+
+    const fourth = await request(httpServer())
+      .post('/auth/reset-password')
+      .send({ token, newPassword: TEST_PASSWORD })
 
     expect(fourth.status).toBe(429)
     expect(fourth.headers['retry-after']).toBeDefined()

@@ -1144,12 +1144,13 @@ iddiasının `twoFactorEnabled` için geçerliliğini kaybettiğini kayda geçir
 **Hedef:** Zayıf veya sızmış parolalarla hesap açılmasın/parola değiştirilmesin.
 **Kapsam (kullanıcı kararı 2026-11-06: v0.0.15'in üçe bölünmesiyle buraya taşındı):**
 
-- [ ] Şifre politikası (minimum uzunluk/karmaşıklık kuralları)
-- [ ] Parola sızıntı kontrolü (HIBP k-anonymity ile entegrasyon, `packages/integrations`)
+- [x] Şifre politikası (minimum uzunluk/karmaşıklık kuralları)
+- [x] Parola sızıntı kontrolü (HIBP k-anonymity ile entegrasyon, `packages/integrations`)
       **Dokunulan paketler:** apps/api, apps/admin, packages/integrations
-      **Kabul kriteri:** Politikayı karşılamayan parola kayıt/değiştirme uçlarında 400 alır; HIBP k-anonymity sorgusu gerçek parolayı veya tam hash'i asla ağa göndermez (sözleşme testiyle doğrulanır); sağlayıcı zaman aşımında/erişilemezken davranış (fail-open veya fail-closed) açıkça kararlaştırılıp gerekçesiyle yazılır.
+      **Kabul kriteri:** Politikayı karşılamayan parola kayıt ve sıfırlama uçlarında 400 alır; HIBP k-anonymity sorgusu gerçek parolayı veya tam hash'i asla ağa göndermez (sözleşme testiyle doğrulanır); sağlayıcı zaman aşımında/erişilemezken davranış (fail-open veya fail-closed) açıkça kararlaştırılıp gerekçesiyle yazılır.
+      **Karar:** Sağlayıcı arızasında yerel politikayı geçen istek devam eder. Ayrıntılar [ADR-0030](docs/adr/0030-parola-politikasi-ve-sizinti-kontrolu.md) belgesinde.
       **Bağımlılık:** v0.0.15
-      **Tahmini büyüklük:** S
+      **Tahmini büyüklük:** M
 
 ---
 

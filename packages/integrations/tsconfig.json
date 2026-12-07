@@ -1,10 +1,19 @@
 {
+  // Tip kontrolü projesi: src/ kaynakları (testler dahil) + kök düzeyindeki
+  // yapılandırma dosyaları (vitest.config.ts) denetlenir. Derleme için ayrı
+  // proje kullanılır: tsconfig.build.json (packages/errors/db/trpc deseni).
+  //
+  // GEREKÇE (ROADMAP v0.0.15.2, T-029/S4): bu paket daha önce `rootDir`/
+  // `outDir`'i doğrudan bu dosyada taşıyordu ve hem `build` hem `typecheck`
+  // script'i aynı projeyi kullanıyordu. `vitest.config.ts`'i `include`'a
+  // eklemek `rootDir: "src"` ile çakışıp `TS6059` üretiyordu (kök dizindeki
+  // dosya `rootDir`'in dışında kalıyor) — bu yüzden paket, diğer paketlerde
+  // kurulu olan iki-tsconfig ayrımına geçirildi.
   "extends": "@arkesoft/config/tsconfig/node.json",
   "compilerOptions": {
-    "outDir": "dist",
-    "rootDir": "src",
-    "tsBuildInfoFile": "dist/.tsbuildinfo"
+    "noEmit": true,
+    "types": ["node"]
   },
-  "include": ["src/**/*"],
-  "exclude": ["dist", "node_modules"]
+  "include": ["src/**/*", "*.config.ts"],
+  "exclude": ["node_modules", "dist"]
 }

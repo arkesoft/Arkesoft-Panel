@@ -58,6 +58,31 @@
 // `RequestContext.auth` (`rate-limit.guard.ts`'in ZATEN var olan
 // `resolveSessionUserIdScopeValue`'u, BU dosyada DEĞİŞİKLİK YOK): DOĞRULANMIŞ
 // oturumdan gelir, ham çerezden/gövdeden DEĞİL — saldırgan `userId`'yi SEÇEMEZ.
+//
+// GÜNCELLEME (ROADMAP v0.0.15.2, T-029/S3, architect KARAR 7 / R-A29-2 —
+// ⭐ Orkestratör'ün ÖLÇTÜĞÜ boşluk): `POST /auth/reset-password` ONBEŞ →
+// ONALTI rotaya eklendi. ÖLÇÜM: bu rota `AUTH_DELEGATED_PATHS`'TE
+// (`auth-delegated-paths.ts:116`) zaten VARDI ama `rate-limit.policy.ts`
+// HİÇ TANIMIYORDU — guard fail-open olduğu için (politika YOKSA `true`
+// döner, `rate-limit.guard.ts`) bu rota SINIRSIZDI. Risk: Better Auth
+// token'ı DOĞRULAMADAN ÖNCE bu guard koşar (`dispatch.mjs:212`) — kimliksiz
+// bir saldırgan ÇÖP token + rastgele parola ile bu ucu vurup HIBP'ye
+// (`password-policy` modülü, ayrı alt görev) SINIRSIZ dış ağ çağrısı
+// yaptırabilirdi; bu TAM OLARAK fail-open seçiminin gerekçesi olan "egress
+// kota tüketimi" vektörü, fail-open onu HAFİFLETİR ama ORTADAN KALDIRMAZ.
+//
+// EŞİK: risk şekli `request-password-reset` ile AYNI sınıf (e-posta/hesap
+// başına sınırlı dış kaynak tüketimi) olduğu için YENİ bir eşik ailesi İCAT
+// EDİLMEDİ — `EMAIL_ACCOUNT_LIMIT`/`EMAIL_IP_LIMIT` (3/10) + `'reset'`
+// penceresi YENİDEN KULLANILIR (bu dosyanın yukarıdaki BAĞLAYICI kuralıyla
+// AYNI ilke).
+//
+// HESAP KAPSAMI: YENİ `'resetTokenBody'` kaynağı — gövdenin `token` alanını
+// OPAK bir dize olarak okur (decode/doğrulama YOK, `RateLimitService.
+// buildScopeKey` ZATEN HMAC'ler). Emsal BİREBİR `twoFactorChallengeOrSession`
+// kaynağının ham çerezi opak okuyup HMAC'lemesiyle AYNI (yukarıdaki tip
+// yorumu). Gövdede `token` YOKSA hesap kapsamı ATLANIR, yalnızca IP kapsamı
+// uygulanır (`extractAccountScopeValue`'nun AYNI "yoksa atla" deseni).
 
 import { AUTH_DELEGATED_PATHS } from '../auth-delegated-paths.js'
 import { AUTH_OWN_PATHS } from '../auth-own-paths.js'
@@ -100,9 +125,17 @@ export type RateLimitWindowKind = 'login' | 'reset'
  *     İKİSİ DE HAM, OPAK dize olarak `RateLimitService.buildScopeKey`'e
  *     geçer (HMAC'lenir, decode/doğrulama YAPILMAZ) — `rate-limit.guard.ts`'in
  *     `extractTwoFactorVerifyAccountScope` fonksiyonuna bkz.
+ *   - `'resetTokenBody'` — ROADMAP v0.0.15.2, T-029/S3 (dosya başı
+ *     GÜNCELLEME yorumu). Gövdenin `token` alanı (`POST /auth/reset-password`,
+ *     Better Auth'un `requestPasswordResetCallback`'in ürettiği URL'den
+ *     TAŞINIR). HAM, OPAK dize olarak `RateLimitService.buildScopeKey`'e
+ *     geçer (HMAC'lenir, decode/doğrulama YAPILMAZ) — `twoFactorChallengeOrSession`
+ *     İLE AYNI "opak oku, kütüphaneye doğrulatma" ilkesi. Gövdede `token`
+ *     YOKSA hesap kapsamı ATLANIR (`'emailBody'`'nin AYNI "yoksa atla"
+ *     deseni).
  */
 export type RateLimitAccountScopeSource =
-  'emailBody' | 'sessionUserId' | 'twoFactorChallengeOrSession'
+  'emailBody' | 'sessionUserId' | 'twoFactorChallengeOrSession' | 'resetTokenBody'
 
 export type RateLimitPolicy = {
   readonly routeKey: string
@@ -325,13 +358,27 @@ const RATE_LIMITED_ROUTES: ReadonlyMap<string, RateLimitPolicy> = new Map([
     false,
     'sessionUserId',
   ),
+  // ROADMAP v0.0.15.2, T-029/S3 (architect KARAR 7 / R-A29-2) — ONALTINCI
+  // rota, dosya başı GÜNCELLEME yorumuna bkz. `request-password-reset` İLE
+  // AYNI eşik ailesi (`EMAIL_ACCOUNT_LIMIT`/`EMAIL_IP_LIMIT`, `'reset'`
+  // penceresi); hesap kapsamı YENİ `'resetTokenBody'` kaynağı (gövdenin
+  // `token` alanı, OPAK).
+  buildPolicy(
+    'POST /auth/reset-password',
+    'reset',
+    EMAIL_ACCOUNT_LIMIT,
+    EMAIL_IP_LIMIT,
+    false,
+    'resetTokenBody',
+  ),
 ])
 
 /**
- * İsteğin oran sınırlı ON BEŞ rotadan birine ait olup olmadığını belirler
+ * İsteğin oran sınırlı ON ALTI rotadan birine ait olup olmadığını belirler
  * (T-016 FIX turu 1, madde 1/F1 — dört → on; T-017/S1, K1 — on → on iki;
  * T-019/S9a — on iki → on dört; T-019 gate tur1 düzeltmesi (security,
- * medium) — on dört → on beş, dosya başı GÜNCELLEME yorumları). Normalizasyon `auth-delegated-paths.ts`'in
+ * medium) — on dört → on beş; T-029/S3 — on beş → on altı, dosya başı
+ * GÜNCELLEME yorumları). Normalizasyon `auth-delegated-paths.ts`'in
  * `isAuthDelegatedPath`'iyle BİREBİR aynı (sondaki `/` soyulur, sorgu
  * dizesi/fragman karışmaz, büyük/küçük harf DUYARLI, metot büyük/küçük harf
  * DUYARSIZ).

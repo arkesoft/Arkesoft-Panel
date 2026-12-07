@@ -1287,10 +1287,11 @@ check_test_contract_chain() {
   fi
 
   # --- Alt kontrol 2: sahte yeşil dedektörü — turbo görevini GERÇEKTEN
-  #     sahiplenen paket kümesi tam olarak "@arkesoft/trpc" (bilinçli gömülü
+  #     sahiplenen paket kümesi tRPC ve integrations paketleri (gömülü
   #     sabit, yukarıdaki (a) gerekçesi). Bu olmadan packages/trpc'den
   #     script silinirse `pnpm test:contract` sıfır iş yapıp exit 0 verirdi.
-  local expected_contract_test_packages="@arkesoft/trpc"
+  local expected_contract_test_packages
+  expected_contract_test_packages=$(printf '%s\n' '@arkesoft/integrations' '@arkesoft/trpc')
   local actual_contract_test_packages
   if ! actual_contract_test_packages="$(pnpm exec turbo run test:contract --dry=json 2>/dev/null \
     | jq -r '.tasks[] | select(.task == "test:contract" and .command != "<NONEXISTENT>") | .package' \

@@ -17,6 +17,8 @@
 // kullanılır).
 
 import { randomUUID } from 'node:crypto'
+import type { PasswordBreachResult } from '@arkesoft/integrations'
+import { PASSWORD_POLICY } from '@arkesoft/trpc'
 import type { Server } from 'node:http'
 import { Writable } from 'node:stream'
 
@@ -89,6 +91,19 @@ describe('createAuthInstance — kritik yapılandırma kanıtları', () => {
   const stubMailTransport: MailTransport = {
     send: (_envelope: MailEnvelope): Promise<void> => Promise.resolve(),
   }
+
+  it('uses the shared password bounds in the effective Better Auth configuration', async () => {
+    const auth = createAuthInstance({
+      env: BASE_ENV,
+      prismaClient: createPrismaClient({ databaseUrl: BASE_ENV.DATABASE_URL }),
+      mailTransport: stubMailTransport,
+      logger: silentLogger(),
+    })
+
+    const { password } = await auth.$context
+    expect(password.config.minPasswordLength).toBe(PASSWORD_POLICY.minLength)
+    expect(password.config.maxPasswordLength).toBe(PASSWORD_POLICY.maxLength)
+  })
 
   it('session.cookieCache.enabled === false (A-G8, ZORUNLU — AC6 sahte-yeşil vermesin)', () => {
     const auth = createAuthInstance({
@@ -659,5 +674,60 @@ describe('AuthProviderFailedError — birim', () => {
     expect(error.httpStatus).toBe(503)
     expect(error.isRetryable).toBe(true)
     expect(error.userMessageKey).toBe('errors.auth.providerFailed')
+  })
+})
+
+describe('T-029 password policy on delegated auth routes', () => {
+  it('rejects weak and breached passwords and permits registration on provider failure', async () => {
+    let result: PasswordBreachResult = { outcome: 'breached' }
+    let checkCount = 0
+    const logs = createMemoryLogStream()
+    const { app } = await createTestApp({
+      stream: logs.stream,
+      passwordBreachChecker: {
+        check: () => {
+          checkCount++
+          return Promise.resolve(result)
+        },
+      },
+    })
+
+    try {
+      const server = app.getHttpServer()
+      const signUp = (password: string) =>
+        request(server)
+          .post('/auth/sign-up/email')
+          .send({ name: 'T-029', email: uniqueEmail(), password })
+
+      const weakSignup = await signUp('shortA1')
+      expect(weakSignup.status).toBe(400)
+      expect(weakSignup.body).toMatchObject({ code: 'PASSWORD_POLICY_NOT_MET' })
+
+      const weakReset = await request(server)
+        .post('/auth/reset-password')
+        .send({ newPassword: 'shortA1', token: randomUUID() })
+      expect(weakReset.status).toBe(400)
+      expect(weakReset.body).toMatchObject({ code: 'PASSWORD_POLICY_NOT_MET' })
+
+      const breachedSignup = await signUp(SIGN_UP_PASSWORD)
+      expect(breachedSignup.status).toBe(400)
+      expect(breachedSignup.body).toMatchObject({ code: 'PASSWORD_BREACHED' })
+
+      result = { outcome: 'unavailable', cause: 'timeout' }
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const unavailableSignup = await signUp(SIGN_UP_PASSWORD)
+        expect(unavailableSignup.status).toBe(200)
+      }
+      expect(checkCount).toBe(4)
+
+      const openCircuitSignup = await signUp(SIGN_UP_PASSWORD)
+      expect(openCircuitSignup.status).toBe(200)
+      expect(checkCount).toBe(4)
+      expect(logs.getFullText()).toContain('"msg":"hibpUnavailable"')
+      expect(logs.getFullText()).toContain('"cause":"circuitOpen"')
+      expect(logs.getFullText()).not.toContain(SIGN_UP_PASSWORD)
+    } finally {
+      await app.close()
+    }
   })
 })

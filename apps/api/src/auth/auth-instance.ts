@@ -155,6 +155,7 @@ import type { Logger as PinoLogger } from 'pino'
 
 import type { ApiEnv } from '../config/api-env.js'
 import { tryGetRequestContext } from '../request-context/request-context.accessors.js'
+import { PASSWORD_POLICY } from './password-policy/password-policy.js'
 import { AUTH_BASE_PATH } from './auth-delegated-paths.js'
 import type { MailTransport } from './mail/mail-transport.types.js'
 import { renderMailMessage } from './mail/messages.js'
@@ -698,6 +699,8 @@ export function createAuthInstance(options: CreateAuthInstanceOptions): Auth {
     // bkz. dosya başı yorumu.
     rateLimit: { enabled: false },
     emailAndPassword: {
+      minPasswordLength: PASSWORD_POLICY.minLength,
+      maxPasswordLength: PASSWORD_POLICY.maxLength,
       enabled: true,
       requireEmailVerification: true,
       // FIX turu 1, madde 1 (F3, high) — şifre sıfırlama mevcut TÜM

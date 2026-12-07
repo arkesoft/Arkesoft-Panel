@@ -125,13 +125,31 @@ describe('resolveRateLimitPolicy — K3 eşikleri (MODÜL SABİTİ, env OKUNMAZ)
     ['GET', '/health'],
     ['POST', '/auth/sign-out'],
     ['GET', '/auth/verify-email'],
-    ['POST', '/auth/reset-password'],
+    // T-029/S3: `/auth/reset-password` ARTIK tanımlı (aşağıdaki pozitif
+    // test) — bu negatif listede GET varyantı KALIR (metot DUYARLILIĞI,
+    // yalnızca POST eşleşir).
+    ['GET', '/auth/reset-password'],
     ['GET', '/auth/sessions/revoke'],
     ['GET', '/auth/sign-in/email'],
     ['POST', '/auth/two-factor/send-otp'],
     ['POST', '/auth/two-factor/verify-otp'],
-  ])('oran sınırlı ON İKİ rota DIŞINDAKİ her şey → undefined (%s %s)', (method, path) => {
+  ])('oran sınırlı rotaların DIŞINDAKİ her şey → undefined (%s %s)', (method, path) => {
     expect(resolveRateLimitPolicy(method, path)).toBeUndefined()
+  })
+
+  // ROADMAP v0.0.15.2, T-029/S3 (architect KARAR 7 / R-A29-2) — ON ALTINCI
+  // rota: `request-password-reset` İLE AYNI eşik ailesi (3/saat hesap,
+  // 10/saat IP, `'reset'` penceresi), hesap kapsamı YENİ `'resetTokenBody'`.
+  it('POST /auth/reset-password → hesap 3 / IP 10, "reset" penceresi, `resetTokenBody` kapsamı, SIFIRLANMAZ', () => {
+    const policy = resolveRateLimitPolicy('POST', '/auth/reset-password')
+    expect(policy).toEqual({
+      routeKey: 'POST /auth/reset-password',
+      windowKind: 'reset',
+      accountLimit: 3,
+      ipLimit: 10,
+      resetAccountOnSuccess: false,
+      accountScopeSource: 'resetTokenBody',
+    })
   })
 
   // ROADMAP v0.1.0, T-019/S9a (architect F15, ADR-0021 §2 koşul E) — ÜÇÜNCÜSÜ

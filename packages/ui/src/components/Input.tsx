@@ -20,13 +20,15 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { label, error, id, className, ...rest },
+  { label, error, id, className, 'aria-describedby': describedBy, ...rest },
   ref,
 ) {
   const generatedId = useId()
   const inputId = id ?? generatedId
   const errorId = `${inputId}-error`
   const hasError = error !== undefined && error.length > 0
+
+  const descriptionIds = [describedBy, hasError ? errorId : undefined].filter(Boolean).join(' ')
 
   return (
     <div className="flex w-full flex-col gap-1">
@@ -40,7 +42,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         ref={ref}
         id={inputId}
         aria-invalid={hasError ? true : undefined}
-        aria-describedby={hasError ? errorId : undefined}
+        aria-describedby={descriptionIds || undefined}
         className={cn(
           'h-11 w-full rounded-(--radius-control) border bg-(--color-surface) px-3 text-(length:--font-size-body) text-(--color-text-primary)',
           hasError ? 'border-(--color-danger-500)' : 'border-(--color-border)',

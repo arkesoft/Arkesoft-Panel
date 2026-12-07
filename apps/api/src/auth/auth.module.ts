@@ -85,6 +85,8 @@ import { MailModule } from './mail/mail.module.js'
 // `RateLimitAccountResetInterceptor` (`APP_INTERCEPTOR`, K3 "başarılı giriş
 // hesap sayacını sıfırlar") + `RateLimitService` (Redis sayaç deposu).
 import { RateLimitAccountResetInterceptor, RateLimitGuard } from './rate-limit/rate-limit.guard.js'
+import { breachCheckProvider } from './password-policy/breach-check.provider.js'
+import { PasswordPolicyGuard } from './password-policy/password-policy.guard.js'
 import { RateLimitService } from './rate-limit/rate-limit.service.js'
 import { AUTH_PRISMA_CLIENT, SessionsService } from './sessions.service.js'
 import { SessionsController } from './sessions.controller.js'
@@ -263,6 +265,8 @@ const sessionListReaderProvider: Provider = {
     // T-006/S8 EKLEMESİ:
     RateLimitService,
     rateLimitGuardProvider,
+    breachCheckProvider,
+    { provide: APP_GUARD, useClass: PasswordPolicyGuard },
     rateLimitResetInterceptorProvider,
     // ROADMAP v0.0.15.1, T-017/S8a — `SessionsService`'in step-up bağımlısı
     // + daraltılmış okuma token'ı (dosya başı yorumu).

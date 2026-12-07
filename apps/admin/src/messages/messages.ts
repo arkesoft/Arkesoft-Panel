@@ -419,6 +419,11 @@ export const MESSAGES = {
       emailRequired: 'E-posta adresinizi girin.',
       emailInvalid: 'Geçerli bir e-posta adresi girin.',
       passwordRequired: 'Şifrenizi girin.',
+      passwordPolicyError: TR_TR_ERROR_MESSAGES['errors.auth.passwordPolicyNotMet'],
+      passwordRequirementLength: (min: number, max: number) =>
+        `${String(min)}–${String(max)} karakter arasında olmalı.`,
+      passwordRequirementVariety: (count: number) =>
+        `En az ${String(count)} farklı karakter türü içermeli: küçük harf, büyük harf, rakam veya sembol ve boşluk gibi diğer karakterler.`,
       passwordConfirmRequired: 'Şifrenizi tekrar girin.',
       passwordMismatch: 'Şifreler eşleşmiyor.',
       // `auth.signIn.fieldGenericError`'ın AYNI fail-closed geri düşüşü

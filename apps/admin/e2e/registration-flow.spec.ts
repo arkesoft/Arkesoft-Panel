@@ -132,6 +132,14 @@ test.describe.serial('Kayıt ve mağaza oluşturma akışı (T-019)', () => {
     await page.getByRole('button', { name: 'Hesap oluştur' }).click()
     await expect(emailField).toHaveAttribute('aria-invalid', 'true')
     await expect(page.getByText('Geçerli bir e-posta adresi girin.')).toBeVisible()
+
+    await emailField.fill('password-policy@example.test')
+    await passwordField.fill('shortA1')
+    await passwordConfirmField.fill('shortA1')
+    await page.getByRole('button', { name: 'Hesap oluştur' }).click()
+    await expect(passwordField).toHaveAttribute('aria-invalid', 'true')
+    await expect(passwordField).toHaveAccessibleDescription(/12–128 karakter arasında olmalı/)
+    await expect(passwordField).toHaveAccessibleDescription(/Şifren bu kuralları karşılamıyor/)
   })
 
   // ---------------------------------------------------------------------

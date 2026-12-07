@@ -128,6 +128,24 @@ function extractAccountScopeValue(body: unknown): string | undefined {
 }
 
 /**
+ * ROADMAP v0.0.15.2, T-029/S3 (`resetTokenBody` kaynağı, `rate-limit.
+ * policy.ts`'in tip yorumuna bkz) — `POST /auth/reset-password` gövdesinin
+ * `token` alanını OKUR. ⚠ OPAK: Better Auth'un KENDİ doğrulaması
+ * (`internalAdapter.findVerificationValue`) bu guard'DAN SONRA koşar; burada
+ * decode/imza/süre doğrulaması YAPILMAZ — `extractTwoFactorVerifyAccountScope`
+ * İLE AYNI ilke, SADECE "bu istek hangi sıfırlama bağlamına ait" opak bir
+ * anahtar gerekir. `.loose()`: `newPassword` alanı BU dosyanın İLGİSİ
+ * DEĞİL, yalnızca `token` okunur.
+ */
+const resetTokenBodySchema = z.object({ token: z.string().trim().min(1) }).loose()
+
+/** `undefined` → gövdede kullanılabilir bir `token` YOK (hesap kapsamı ATLANIR, IP kapsamı YİNE uygulanır). */
+function extractResetTokenScopeValue(body: unknown): string | undefined {
+  const parsed = resetTokenBodySchema.safeParse(body)
+  return parsed.success ? parsed.data.token : undefined
+}
+
+/**
  * `sessionUserId` kaynağı (T-016 FIX turu 1, madde 1/F1) — `RequestContext.
  * auth`'u OKUR (YENİDEN ÇÖZMEZ). `AuthContextMiddleware` HER ZAMAN bu
  * guard'DAN ÖNCE koşar (middleware zinciri → guard aşaması, `auth.guard.ts`
@@ -159,6 +177,8 @@ function resolveAccountScopeValue(
       return resolveSessionUserIdScopeValue()
     case 'twoFactorChallengeOrSession':
       return extractTwoFactorVerifyAccountScope(req.headers['cookie'], env)
+    case 'resetTokenBody':
+      return extractResetTokenScopeValue(req.body)
     default:
       return assertNever(source, 'rate-limit.guard.ts: RateLimitAccountScopeSource')
   }

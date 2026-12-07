@@ -18,10 +18,11 @@
 // sızdırmıyor).
 import { zodResolver } from '@hookform/resolvers/zod'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useEffect, useId, useRef, useState, type JSX } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
+import { countPasswordCharacterClasses, PASSWORD_POLICY } from '@arkesoft/trpc'
 import { Button, Card, CardContent, cn, FOCUS_RING_CLASS_NAMES, Input } from '@arkesoft/ui'
 
 import { resendVerificationEmail, signUpWithEmail } from '../api/registration-query.js'
@@ -36,7 +37,16 @@ import {
 const signUpFormSchema = z
   .object({
     email: z.string().min(1).pipe(z.email()),
-    password: z.string().min(1),
+    password: z
+      .string()
+      .min(1)
+      .refine(
+        (password) =>
+          password.length === 0 ||
+          (password.length >= PASSWORD_POLICY.minLength &&
+            password.length <= PASSWORD_POLICY.maxLength &&
+            countPasswordCharacterClasses(password) >= PASSWORD_POLICY.requiredClassCount),
+      ),
     passwordConfirm: z.string().min(1),
   })
   .refine((values) => values.password === values.passwordConfirm, {
@@ -58,6 +68,7 @@ export const Route = createFileRoute('/_auth/kayit')({
 })
 
 function SignUpPage(): JSX.Element {
+  const passwordRequirementsId = useId()
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [state, setState] = useState<SignUpState>(INITIAL_SIGN_UP_STATE)
   const [controller] = useState(
@@ -93,8 +104,12 @@ function SignUpPage(): JSX.Element {
   })
   const passwordErrorMessage = resolveShapeErrorMessage(errors.password?.type, {
     required: MESSAGES.auth.signUp.passwordRequired,
+    custom: MESSAGES.auth.signUp.passwordPolicyError,
     genericError: MESSAGES.auth.signUp.fieldGenericError,
   })
+  const passwordFieldError =
+    passwordErrorMessage ??
+    (state.step === 'form' && state.passwordError ? state.errorMessage : null)
   const passwordConfirmErrorMessage = resolveShapeErrorMessage(errors.passwordConfirm?.type, {
     required: MESSAGES.auth.signUp.passwordConfirmRequired,
     custom: MESSAGES.auth.signUp.passwordMismatch,
@@ -132,7 +147,7 @@ function SignUpPage(): JSX.Element {
                   {MESSAGES.auth.signUp.title}
                 </h1>
 
-                {state.errorMessage !== null ? (
+                {state.errorMessage !== null && !state.passwordError ? (
                   <div
                     role="alert"
                     className="flex flex-col gap-1 rounded-(--radius-control) bg-(--color-danger-surface) p-3 text-(length:--font-size-small) text-(--color-danger-600)"
@@ -151,13 +166,30 @@ function SignUpPage(): JSX.Element {
                 />
 
                 <Input
+                  aria-describedby={passwordRequirementsId}
                   label={MESSAGES.auth.signUp.passwordLabel}
                   type="password"
                   autoComplete="new-password"
                   readOnly={isSubmitting}
-                  {...(passwordErrorMessage !== undefined ? { error: passwordErrorMessage } : {})}
+                  {...(passwordFieldError != null ? { error: passwordFieldError } : {})}
                   {...register('password')}
                 />
+                <ul
+                  id={passwordRequirementsId}
+                  className="list-disc space-y-1 pl-5 text-(length:--font-size-small) text-(--color-text-secondary)"
+                >
+                  <li>
+                    {MESSAGES.auth.signUp.passwordRequirementLength(
+                      PASSWORD_POLICY.minLength,
+                      PASSWORD_POLICY.maxLength,
+                    )}
+                  </li>
+                  <li>
+                    {MESSAGES.auth.signUp.passwordRequirementVariety(
+                      PASSWORD_POLICY.requiredClassCount,
+                    )}
+                  </li>
+                </ul>
 
                 <Input
                   label={MESSAGES.auth.signUp.passwordConfirmLabel}

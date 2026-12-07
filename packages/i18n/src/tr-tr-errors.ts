@@ -9,6 +9,14 @@
 //     (`messages.ts:154-158`, `ACCOUNT_TEMPORARILY_LOCKED`/`INVALID_PASSWORD`).
 //   - 16 `YENİ`          — `docs/ux/T-027.md`'nin yazdığı metinler.
 //
+// ⭐⭐ ADDITIVE GÜNCELLEME (ROADMAP v0.0.15.2, T-029/S2, architect A-A29-6) —
+// BU BİR GEVŞETME DEĞİL. İki YENİ metin eklendi (35 → 37 anahtar):
+// `errors.auth.passwordPolicyNotMet` ve `errors.auth.passwordBreached`.
+// Her ikisi de BİLEREK sayısal politika değeri (minLength/maxLength) TAŞIMAZ
+// — o sayılar `packages/trpc`'nin şema katmanından istemci tarafında
+// enterpolasyonla gösterilir (architect KARAR 8); bu katalog metni ikinci bir
+// doğruluk kaynağı AÇMAZ, sayı drift riski burada DOĞMAZ.
+//
 // ⭐⭐ #22 `errors.member.invitationInvalid` ile #33
 // `errors.member.alreadyMember`'ın AŞAĞIDA KASTEN BİREBİR AYNI metni
 // taşıması bir YAZIM HATASI DEĞİL, bir GÜVENLİK KARARIDIR: iki kod
@@ -48,6 +56,10 @@ export const TR_TR_ERROR_MESSAGES = {
   'errors.auth.emailNotVerified':
     'Hesabınızın e-posta adresi henüz doğrulanmadı. Giriş yapabilmek için e-postanızı doğrulayın.',
   'errors.auth.invalidPassword': 'Şifreniz doğrulanamadı. Tekrar deneyin.',
+  'errors.auth.passwordBreached':
+    'Bu şifre daha önce bir veri sızıntısında ortaya çıkmış. Lütfen başka bir şifre seçin.',
+  'errors.auth.passwordPolicyNotMet':
+    'Şifren bu kuralları karşılamıyor. Kuralları gözden geçirip şifreni güncelle.',
   'errors.auth.providerFailed':
     'Kimlik doğrulama sağlayıcısında beklenmeyen bir sorun oluştu. Lütfen daha sonra tekrar deneyin.',
   'errors.auth.rateLimitExceeded':

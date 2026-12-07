@@ -2,13 +2,16 @@
 // birim testleri (ROADMAP v0.0.18, T-027/S2, architect R-1 KARARI)
 //
 // Ölçülen sayılar (bkz. error-message-keys.ts dosya başı yorumu):
-//   - 32 × apps/api/src/errors/domain/*.error.ts (bijektif kod/anahtar)
+//   - 34 × apps/api/src/errors/domain/*.error.ts (bijektif kod/anahtar) — 32'si
+//     T-027/S2'den, + 2'si ROADMAP v0.0.15.2 T-029/S2 (PASSWORD_POLICY_NOT_MET,
+//     PASSWORD_BREACHED — architect A-A29-6, BU BİR GEVŞETME DEĞİL, additive)
 //   - 1 × apps/storefront/src/themes/registry.ts (THEME_RESOLUTION_FAILED)
 //   - 2 × jenerik (error-body.ts: HTTP_EXCEPTION, INTERNAL_ERROR)
-//   ⇒ 35 BENZERSİZ anahtar (docs/ux/T-027.md'nin 35 satırlık tablosuyla birebir)
+//   ⇒ 37 BENZERSİZ anahtar (T-027/S2'nin 35 satırlık tablosu + T-029/S2'nin 2
+//   yeni anahtarı)
 //   - + 2 × Money programcı hatası (S5b'de doğacak) → mevcut
 //     errors.internal.unknown'a eşlenir, YENİ anahtar AÇMAZ
-//   ⇒ 37 KOD, 35 ANAHTAR.
+//   ⇒ 39 KOD, 37 ANAHTAR.
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
@@ -16,14 +19,14 @@ import { ERROR_MESSAGE_KEYS, errorMessageKeySchema } from '../error-message-keys
 import type { ErrorMessageKey } from '../error-message-keys.js'
 
 describe('ERROR_MESSAGE_KEYS', () => {
-  it('tam olarak 37 kod taşır (32 domain + 1 storefront + 2 jenerik + 2 Money)', () => {
-    expect(Object.keys(ERROR_MESSAGE_KEYS)).toHaveLength(37)
+  it('tam olarak 39 kod taşır (34 domain + 1 storefront + 2 jenerik + 2 Money)', () => {
+    expect(Object.keys(ERROR_MESSAGE_KEYS)).toHaveLength(39)
   })
 
-  it('değerleri tam olarak 35 benzersiz anahtara indirgenir', () => {
+  it('değerleri tam olarak 37 benzersiz anahtara indirgenir', () => {
     const uniqueValues = new Set(Object.values(ERROR_MESSAGE_KEYS))
 
-    expect(uniqueValues.size).toBe(35)
+    expect(uniqueValues.size).toBe(37)
   })
 
   it('her değer errorMessageKeySchema kümesinin ÜYESİDİR (pozitif kanıt)', () => {
@@ -48,12 +51,22 @@ describe('ERROR_MESSAGE_KEYS', () => {
     expect(ERROR_MESSAGE_KEYS.FRACTIONAL_MINOR_UNIT).toBe('errors.internal.unknown')
     expect(ERROR_MESSAGE_KEYS.CURRENCY_MISMATCH).toBe('errors.internal.unknown')
   })
+
+  // ROADMAP v0.0.15.2, T-029/S2, architect A-A29-6 (BAĞLAYICI) — iki YENİ kod,
+  // HER BİRİ kendi YENİ anahtarını taşır (paylaşılan jenerik anahtara
+  // eşlenmedi, Money'nin AKSİNE) ve birbirinden AYRIK (AC-3: politika
+  // hatasından AYRI kod).
+  it('PASSWORD_POLICY_NOT_MET ve PASSWORD_BREACHED kendi YENİ ve BİRBİRİNDEN AYRI anahtarlarını taşır', () => {
+    expect(ERROR_MESSAGE_KEYS.PASSWORD_POLICY_NOT_MET).toBe('errors.auth.passwordPolicyNotMet')
+    expect(ERROR_MESSAGE_KEYS.PASSWORD_BREACHED).toBe('errors.auth.passwordBreached')
+    expect(ERROR_MESSAGE_KEYS.PASSWORD_POLICY_NOT_MET).not.toBe(ERROR_MESSAGE_KEYS.PASSWORD_BREACHED)
+  })
 })
 
 describe('errorMessageKeySchema', () => {
-  it('tam olarak 35 benzersiz anahtar taşır (kapalı küme)', () => {
-    expect(errorMessageKeySchema.options).toHaveLength(35)
-    expect(new Set(errorMessageKeySchema.options).size).toBe(35)
+  it('tam olarak 37 benzersiz anahtar taşır (kapalı küme)', () => {
+    expect(errorMessageKeySchema.options).toHaveLength(37)
+    expect(new Set(errorMessageKeySchema.options).size).toBe(37)
   })
 
   // ⚠ NEGATİF KANIT — katalogda/defterde olmayan bir anahtar REDDEDİLİR.
@@ -71,7 +84,7 @@ describe('errorMessageKeySchema', () => {
 })
 
 describe('ErrorMessageKey tip testi', () => {
-  // ⭐ `ErrorMessageKey` genel `string` DEĞİL — kapalı 35 anahtarlık
+  // ⭐ `ErrorMessageKey` genel `string` DEĞİL — kapalı 37 anahtarlık
   // birleşimdir. Bu assert YALNIZCA `pnpm typecheck` (`tsc --noEmit`)
   // tarafından denetlenir; `vitest run` altında `expectTypeOf` çağrıları
   // çalışma zamanında no-op'tur (expect-type kütüphanesinin kendi belgelediği
@@ -91,12 +104,14 @@ describe('ErrorMessageKey tip testi', () => {
   // deseninin aynısı): beklenen birleşim LİTERAL yazılır, `error-message-keys.ts`
   // dosyasının KENDİ listesinden TÜRETİLMEZ — aksi hâlde kaynak dosyadan bir
   // anahtar silinirse bu test de SESSİZCE küçülür ve hiçbir şey YAKALAMAZ.
-  it('ErrorMessageKey TAM OLARAK 35 literal anahtarın birleşimidir (totoloji karşıtı)', () => {
+  it('ErrorMessageKey TAM OLARAK 37 literal anahtarın birleşimidir (totoloji karşıtı)', () => {
     expectTypeOf<ErrorMessageKey>().toEqualTypeOf<
       | 'errors.auth.accountTemporarilyLocked'
       | 'errors.auth.crossSiteRequestRejected'
       | 'errors.auth.emailNotVerified'
       | 'errors.auth.invalidPassword'
+      | 'errors.auth.passwordBreached'
+      | 'errors.auth.passwordPolicyNotMet'
       | 'errors.auth.providerFailed'
       | 'errors.auth.rateLimitExceeded'
       | 'errors.auth.rateLimitStoreUnavailable'

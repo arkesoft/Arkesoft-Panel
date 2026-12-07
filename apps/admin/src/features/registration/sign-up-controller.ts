@@ -43,7 +43,12 @@ export interface SignUpDeps {
 }
 
 export type SignUpState =
-  | { readonly step: 'form'; readonly isSubmitting: boolean; readonly errorMessage: string | null }
+  | {
+      readonly step: 'form'
+      readonly isSubmitting: boolean
+      readonly errorMessage: string | null
+      readonly passwordError?: true
+    }
   | {
       readonly step: 'emailPending'
       readonly email: string
@@ -88,6 +93,11 @@ export class SignUpController {
         step: 'form',
         isSubmitting: false,
         errorMessage: this.mapError(result.error),
+        ...(result.error.kind === 'known' &&
+        (result.error.code === 'PASSWORD_POLICY_NOT_MET' ||
+          result.error.code === 'PASSWORD_BREACHED')
+          ? { passwordError: true }
+          : {}),
       })
       return
     }

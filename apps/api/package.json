@@ -31,6 +31,7 @@
     "@arkesoft/config": "workspace:*",
     "@arkesoft/db": "workspace:*",
     "@arkesoft/errors": "workspace:*",
+    "@arkesoft/integrations": "workspace:*",
     "@arkesoft/tenancy": "workspace:*",
     "@arkesoft/trpc": "workspace:*",
     "@nestjs/common": "catalog:",

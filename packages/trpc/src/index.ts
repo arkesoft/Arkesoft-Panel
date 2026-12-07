@@ -161,6 +161,13 @@ export type {
 export { PERMISSIONS, ROLE_PERMISSIONS } from './authz/permissions.js'
 export type { Permission } from './authz/permissions.js'
 
+// ROADMAP v0.0.15.2, T-029/S1 — `apps/api` (zorlama) VE `apps/admin`
+// (istemci tarafı ön doğrulama + WCAG 3.3.2 her-zaman-görünür kural metni)
+// bu sabitleri AYNI noktadan ithal eder (architect KARAR 8) — `apps/*` →
+// `apps/*` bağımlılığı YASAK olduğu için tek doğruluk kaynağı buradadır.
+export { PASSWORD_POLICY, countPasswordCharacterClasses } from './schemas/password-policy.schema.js'
+export type { PasswordPolicy } from './schemas/password-policy.schema.js'
+
 export { trpcErrorDataSchema } from './schemas/trpc-error-data.schema.js'
 export type { TrpcErrorData } from './schemas/trpc-error-data.schema.js'
 
