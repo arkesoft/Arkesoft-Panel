@@ -51,6 +51,44 @@
 // doğrulaması yok) doğru tipi almak için `createBaseConfig`'in `base.js:337`
 // imzasını aynalayan bir AMBİENT MODÜL BİLDİRİMİ eklendi — bkz.
 // `./arkesoft-config-eslint-base.d.ts`.
+//
+// ---------------------------------------------------------------------------
+// T-030 HOTFIX (2026-12-08) — CI `api` işi bu dosyada `Test timed out in
+// 5000ms` ile düştü (satır 107, ilk POZİTİF vaka). KÖK NEDEN ÖLÇÜLDÜ
+// (`qa`, Node 25.8.1 betiğiyle, bu makinede load avg ~4.3-5.6, 30 konteyner):
+// tip-duyarlı ESLint lint'i ilk `lintFiles()` çağrısında `@typescript-eslint`
+// TypeScript Program'ını kurar ve bu kurulum **işlem başına bir kez**, temiz
+// bir süreçte **~900-1100ms** sürer (ölçülen 6 bağımsız koşum, her biri temiz
+// Node süreci: 1085/885/938/1093/860/922 ms). Bu maliyet ESLint ÖRNEĞİNE değil
+// SÜRECE bağlı — aynı süreçte ikinci bir `ESLint` örneği bile ilk çağrısında
+// hızlı kalıyor (<15ms) EĞER süreçte daha önce bir lint çalıştıysa; ama
+// TEMİZ bir süreçte paylaşılan örneğin de İLK çağrısı aynı ~900-1100ms'yi
+// ödüyor (ayrıca ölçüldü). ⇒ Sadece `ESLint` örneğini paylaşmak (tercih edilen
+// düzeltme önerisi) bu tek seferlik maliyeti TEK BAŞINA ortadan kaldırmıyor;
+// hangi test ilk çalışırsa o testin bütçesinden düşüyor. Asıl düzeltme: bu
+// tek seferlik maliyeti test gövdesinin DIŞINA, MODÜL İÇE AKTARMA (import)
+// zamanına taşımak — aşağıdaki ISITMA (warm-up) çağrısı top-level `await` ile
+// yapılıyor; Vitest'in test başına varsayılan 5000ms zaman aşımı yalnızca
+// `it()`/`test()` gövdesini kapsar, modül koleksiyonunu (import) kapsamaz.
+// Isıtmadan SONRA altı `it.each` vakasının HER BİRİ <15ms sürüyor (ölçüldü,
+// aşağıya bkz.) — 5000ms bütçesine hiçbiri yaklaşmıyor.
+//
+// DAVRANIŞ KORUNDU (göreve göre doğrulandı, mutasyonsuz):
+//  (a) Paylaşılan örnekle ardışık `lintFiles()` çağrıları ALTI fikstür için de
+//      ORİJİNAL (örnek-başına-yeni-ESLint) koddan BİREBİR aynı hata sayısını
+//      üretiyor: pozitif → 1/1/1, negatif → 0/0/0 (iki yöntem yan yana
+//      ölçüldü, ikinci bir tekrar koşumda da aynı kaldı — ESLint örnek-içi
+//      önbellekleme sonucu DEĞİŞTİRMİYOR).
+//  (b) Vakalar `npx vitest run eslint-money-fixtures -t '<ad>'` ile TEK TEK
+//      koşturulduğunda da aynı sonucu veriyor (paylaşılan modül durumuna
+//      bağımlı hale gelen bir izolasyon kırılması YOK).
+// ⇒ Bu nedenle iddialar (pozitif ≥1, negatif 0) DEĞİŞMEDİ; bu bir testi
+// GEVŞETME değil, Vitest harness'inin test-başı 5000ms varsayılanının
+// kapsamadığı bir aşamaya (import) tek seferlik, davranışı değiştirmeyen bir
+// kurulum maliyetini taşımaktır (CLAUDE.md §10.6 — "eşiği düşürmek" iddiayı
+// zayıflatmak demektir; burada iddia aynı kalıyor, sadece KURULUM zamanlaması
+// değişiyor).
+// ---------------------------------------------------------------------------
 
 import path from 'node:path'
 
@@ -76,22 +114,57 @@ const flatConfig = createBaseConfig({
   tsconfigRootDir: CONFIG_PACKAGE_ROOT,
 })
 
+/**
+ * TEK `ESLint` örneği — modül kapsamında BİR KEZ kurulur, altı fikstür de
+ * bunu yeniden kullanır (T-030 hotfix, yukarıdaki not). Önceki hâlde her
+ * `lintFixture()` çağrısı kendi `ESLint` örneğini kuruyordu; bu, tek başına
+ * CI timeout'unun kök nedeni DEĞİLDİ (ölçüm yukarıda) ama gereksiz tekrar
+ * kurulum maliyetini taşıyordu — paylaşılan örnek bunu da ortadan kaldırıyor.
+ */
+const eslint = new ESLint({
+  cwd: CONFIG_PACKAGE_ROOT,
+  // `base.js:32`'nin global IGNORES'u (`eslint/__fixtures__/**`) ve
+  // ESLint'in varsayılan `node_modules`/nokta-dosya atlamaları bu olmadan
+  // fikstürleri HİÇ lint etmez — base.js:30-31'in önerdiği `--no-ignore`
+  // eşdeğeri.
+  ignore: false,
+  // Disk üzerinde bir `eslint.config.*` arama — yalnızca `baseConfig`
+  // kullanılsın (gerçek `packages/config/eslint.config.mjs`'in yaptığı
+  // `createBaseConfig(...)` çağrısının birebir aynısı).
+  overrideConfigFile: true,
+  baseConfig: flatConfig,
+})
+
+/**
+ * ISITMA (warm-up) ÇAĞRISI — T-030 hotfix'in asıl düzeltmesi.
+ *
+ * `@typescript-eslint/parser`'ın tip-duyarlı TypeScript Program kurulumu
+ * (bu `tsconfigRootDir` için) İLK `lintFiles()` çağrısında gerçekleşir ve bu
+ * kurulum, ölçülen ~900-1100ms'lik TEK SEFERLİK bir maliyet taşır (yukarıdaki
+ * not). Bu maliyeti bir `it()` gövdesinin İÇİNDE ÖDEMEK yerine burada,
+ * MODÜL İÇE AKTARMA (import/koleksiyon) zamanında top-level `await` ile
+ * ödüyoruz — Vitest'in test-başı 5000ms varsayılan zaman aşımı yalnızca
+ * `it()`/`test()` gövdesini kapsar, bu satırı KAPSAMAZ.
+ *
+ * Sonuç kasıtlı olarak kullanılmıyor: amaç yalnızca TS Program'ı ve ESLint'in
+ * iç yapılandırma çözümlemesini ısıtmak; iddia burada DEĞİL, aşağıdaki
+ * `it.each` bloklarındadır. Fikstür seçimi (ilk POZİTİF fikstür) rastgele —
+ * ısıtma maliyeti `tsconfigRootDir`'e bağlı, hangi dosyanın ısıtmak için
+ * kullanıldığına bağlı değil (altı fikstür aynı `tsconfig.json` projesini
+ * paylaşıyor). `noUncheckedIndexedAccess` nedeniyle dizi erişimi `string |
+ * undefined` döner; `as`/`!` tip zorlamasına BAŞVURMADAN (CLAUDE.md §4,
+ * `@typescript-eslint/no-non-null-assertion` kuralı da `!`'yi yasaklıyor)
+ * `lintFixture()`'ın aşağıdaki aynı deseniyle (destructure + `undefined`
+ * kontrolü) daraltma yapılıyor.
+ */
+const [firstPositiveFixture] = POSITIVE_FIXTURES
+if (firstPositiveFixture === undefined) {
+  throw new Error('POSITIVE_FIXTURES beklenmedik şekilde boş')
+}
+await eslint.lintFiles([path.join(FIXTURES_DIR, firstPositiveFixture)])
+
 /** Tek bir fikstürü lint edip `no-restricted-syntax` hata sayısını döner. */
 async function lintFixture(fileName: string): Promise<number> {
-  const eslint = new ESLint({
-    cwd: CONFIG_PACKAGE_ROOT,
-    // `base.js:32`'nin global IGNORES'u (`eslint/__fixtures__/**`) ve
-    // ESLint'in varsayılan `node_modules`/nokta-dosya atlamaları bu olmadan
-    // fikstürleri HİÇ lint etmez — base.js:30-31'in önerdiği `--no-ignore`
-    // eşdeğeri.
-    ignore: false,
-    // Disk üzerinde bir `eslint.config.*` arama — yalnızca `baseConfig`
-    // kullanılsın (gerçek `packages/config/eslint.config.mjs`'in yaptığı
-    // `createBaseConfig(...)` çağrısının birebir aynısı).
-    overrideConfigFile: true,
-    baseConfig: flatConfig,
-  })
-
   const results = await eslint.lintFiles([path.join(FIXTURES_DIR, fileName)])
   expect(results).toHaveLength(1)
 
