@@ -4915,6 +4915,57 @@ right: string)`: `SupportedCurrencyCode` mevcutken `string`'e genişletilmiş; `
 > `.github/workflows/ci.yml` kalemi burada **tekrarlanmadı** — yukarıdaki "Vadesi v0.0.15.2"
 > tablosundaki satırın vadesi bu turda v0.0.16'ya yeniden ertelendi (çift sayım hijyeni).
 
+### Push sonrası CI kırılması ve hotfix (Orkestratör kaydı, 2026-12-08)
+
+v0.0.15.2 `main`'e doğrudan push edildi (kullanıcı kararı; CLAUDE.md §10.20 bir kez
+işaret edildi). CI koştu, **9 iş geçti ve `api` düştü** — tek başarısız test:
+`packages/i18n/src/__tests__/eslint-money-fixtures.test.ts`'in **ilk** vakası,
+`Test timed out in 5000ms` (run `48063641165`).
+
+⚠ Bu dosya v0.0.15.2'nin diff'inde **yok** (`65cd575`/v0.0.18'den geliyor) ve `main`'de
+**daha önce hiç düşmemişti** (v0.0.17 ve v0.0.18 merge'lerinde CI yeşildi). Nedensel bağ:
+v0.0.15.2 aynı CI işine **+22 test** ekledi ⇒ yük arttı ⇒ zaten bütçenin %18-24'ünü
+tüketen vaka devrildi. ⇒ **İddia bozulmadı, gizli bir kırılganlık açığa çıktı.**
+
+⭐ **Orkestratörün ilk kök-neden hipotezi ÖLÇÜMLE ÇÜRÜTÜLDÜ.** Hipotez: _"`lintFixture`
+her fikstürde yeni `ESLint` örneği kuruyor, örneği paylaşmak çözer."_ `qa` altı bağımsız
+ölçüm yaptı: **temiz bir süreçte paylaşılan tek örneğin ilk çağrısı da ~900-1100 ms**
+(885/860/922/938/1085/1093 ms). Maliyet `ESLint` örneğinde **değil**,
+`@typescript-eslint`'in TypeScript Program kurulumunun **süreç başına** ödenen bedelinde ⇒
+yalnızca örnek paylaşmak hiçbir şey çözmezdi; hangi vaka ilk koşarsa bütçeyi o öderdi.
+
+⇒ Uygulanan düzeltme (`c7f712c`): paylaşılan örnek **+ ısıtma çağrısının modül içe aktarma
+zamanına taşınması** (top-level `await`) — vitest'in 5000 ms'i yalnızca `it()` gövdesini
+kapsıyor, import/koleksiyon fazını kapsamıyor.
+
+```
+önce:  ilk vaka 922-1197 ms (bütçenin %18-24'ü) · diğerleri 56-100 ms
+sonra: en yavaş vaka 86 ms  (bütçenin %1.8'i)   · CI'da düşen vaka 7 ms
+Duration dökümü: import %20 -> %82, tests %80 -> %17 (ısınma import fazına taşındı)
+```
+
+AC-47'nin iddiaları **değişmedi** (pozitif 1/1/1, negatif 0/0/0 — eski kodla birebir;
+altı vaka `-t` ile tek tek de geçti). ⭐ Mutasyonla doğrulandı: `base.js`'in para kuralı
+geçici kapatılınca üç pozitif vaka kırmızıya döndü, mutasyon **MD5 ile byte-birebir**
+geri alındı ⇒ test totolojiye dönüşmedi. CI sonrasında **yeşil** (run `48068032998`).
+
+⚠⚠ **Ders — bu sürümün en pahalı ölçümü:** `fddac44`'ün kapısız push'u bir **format
+ihlali** taşıyordu (yukarıda), ve `7adfae5`'in push'u **CI'ı kırdı**. İkisi de PR
+üzerinden gidilse yerel kapılarla CI arasındaki farkı PR bağlamında yakalardı. CLAUDE.md
+§10.20 (_"`main` dalına doğrudan push yapmak"_) bu sürümde **iki kez ölçülebilir maliyet**
+üretti.
+
+⚠ **Orkestratörün ikinci kendi hatası (kayda geçer):** CI'ı `gh run watch … | tail` ile
+izledim ve `$?`'ı okudum — o **`tail`'in** çıkış kodudur (`0`), `gh`'ın değil. CI
+`failure` iken neredeyse **sahte yeşil** rapor edildi. ⇒ Pipeline'da çıkış kodu
+okunacaksa `PIPESTATUS` veya pipe'sız koşum zorunlu. Bu, deponun _"komut çıktısızlığı ≠
+bulgu yokluğu"_ ailesinin yeni üyesi.
+
+| SEV   | Dosya:satır                                                    | Açıklama                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Sorumlu ajan       | Vade    |
+| ----- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------- |
+| `low` | `apps/api/src/__tests__/session-me-two-factor-enabled.test.ts` | ⚠ **ÖN-VARLIKLI, v0.0.15.2'ye ATFEDİLEMEZ.** `qa` hotfix turunda buldu: yerelde **tam** `apps/api` süiti altında (vitest _"128 workers spawned"_, load avg 4.3-5.6, 30 konteyner) üç vaka _"Mailpit'te … alıcısına gönderilmiş mesaj bulunamadı"_ ile düşüyor; **izole** koşumda 3/3 geçiyor (388/220/381 ms). Mailpit konteyneri sağlıklıydı. ⭐ **CI'da DÜŞMEDİ** (run 48063641165/48068032998 — `api` işinin tek hatası i18n timeout'uydu) ⇒ yerele özgü yük/yarış koşulu. ⚠ `qa` _"kesin flaky"_ **iddia etmedi** (ikinci tam koşum yapılmadı; AGENT_BASELINE §4 ders 1: ardışık yeşil yokluğu kanıtlamaz). CLAUDE.md §6'nın _"`test.skip` ile kalıcı susturma takip kaydı olmadan yasak"_ şartı için **bu satır o takip kaydıdır**. | `backend`/`devops` | v0.0.16 |
+| `low` | `packages/i18n/src/__tests__/eslint-money-fixtures.test.ts`    | Isıtma çağrısı import fazına taşındı ⇒ 5000 ms bütçesi artık %1.8. ⚠ Ama **kalıcı mekanik kapı yok**: aynı dosyaya ileride ikinci bir ağır (tip-duyarlı ESLint/TS Program kuran) test eklenirse **o** vaka soğuk maliyeti yeniden öder ve aynı sınıf kırılma döner. Öneri: ya her ağır vakaya açık timeout, ya da ısıtma desenini belgeleyen bir yorum + `guards` taraması.                                                                                                                                                                                                                                                                                                                                                              | `qa`/`devops`      | v0.0.16 |
+
 | SEV | Konum                                                                                                                                                                                                                                                                                  | Açıklama                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Sorumlu             | Vade                                              | Kaynak gate / ajan          |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------- | --------------------------- |
 | low | `apps/api/src/auth/password-policy/password-policy.guard.ts:77-103` ↔ `password-policy.ts:35-38`                                                                                                                                                                                       | F8'in (b) seçeneği uygulanmadı: harita (`PASSWORD_FIELD_BY_ROUTE`) POST-dışı bir anahtarla büyürse modül-yükleme zamanında bunu yakalayacak mekanik kontrol yok — yalnızca (a)'nın (METHOD daraltmasını haritanın kendisine devretmek) çalışma zamanı doğru davranışı var. ⚠ **Gerekçe (`qa` tur 3'ün `backend`'in orijinal "(b) test edilemez" ifadesini DÜZELTTİĞİ hâliyle):** "(a) sonrası (b) gereksiz/yanlış invariant olurdu" — METHOD daraltmasını haritaya bağladıktan sonra "her anahtar `'POST '` ile başlamalı" kuralı yalnızca gereksiz değil, haritanın anahtarının **yöntem parametreli** olması tasarım niyetine **aykırı** olurdu.                                                             | backend             | v0.0.16                                           | solid tur3 + qa tur3        |
