@@ -1,19 +1,34 @@
-// @arkesoft/api — istek yolu normalizasyonu (FIX turu 1, madde 11 — solid
-// M-1, medium; T-021 FIX turu 1, madde F1/F2 — security tur1, `high`)
+// @arkesoft/api — istek yolu normalizasyonu VE opak sorgu-dizesi parametresi
+// okuma (FIX turu 1, madde 11 — solid M-1, medium; T-021 FIX turu 1, madde
+// F1/F2 — security tur1, `high`)
+//
+// GÜNCELLEME (T-029 FIX turu 3, F10(3) — solid tur3, aynı standart: dosya
+// başı beyan GÜNCEL kalmalı): bu dosyanın sorumluluğu ÖNCEDEN SADECE "yol"
+// idi; T-029 FIX turu 2 (M3) sorgu-dizesi okuma YÜZEYİNİ
+// (`extractOpaqueQueryParam`, aşağıda) VE YEDİNCİ bir tüketiciyi
+// (`auth/rate-limit/rate-limit.guard.ts`) EKLEDİ, başlık o zaman
+// GÜNCELLENMEMİŞTİ. Dosya ADI DEĞİŞTİRİLMEDİ (yedi import + onlarca yorum
+// referansı kırılır, solid'in bağlayıcı notu) — "tek ev" devri DOĞRU karar,
+// yalnızca beyan güncellendi.
 //
 // `auth-delegated-paths.ts` · `auth-exempt-paths.ts` · `auth-own-paths.ts` ·
 // `rate-limit/rate-limit.policy.ts` · `tenancy/tenant-exempt-paths.ts` ·
-// `platform/platform-admin-ip.guard.ts`'in SAF, BİREBİR aynı yol
-// normalizasyonunun BİRLEŞTİRİLMİŞ hâli (beş kopya, dördü T-006'da doğdu —
-// dosyaların kendi yorumları "BİREBİR AYNI" diyerek bunu ZATEN beyan
-// ediyordu). Bu Task `assertNever`'ın üç kopyasını TAM BU gerekçeyle (aynı
-// sebeple birlikte değişmesi gereken kod, tek yerde durmalı) birleştirmeyi
-// ZORUNLU kılmıştı — aynı standart burada da uygulanır.
+// `platform/platform-admin-ip.guard.ts` · `auth/rate-limit/rate-limit.guard.ts`
+// (YEDİNCİ, M3'te EKLENDİ — opak `token` sorgu parametresini okur, YOL
+// tüketicisi DEĞİL) — yol tüketicilerinin SAF, BİREBİR aynı normalizasyonunun
+// BİRLEŞTİRİLMİŞ hâli (ilk altı: beş kopya, dördü T-006'da doğdu — dosyaların
+// kendi yorumları "BİREBİR AYNI" diyerek bunu ZATEN beyan ediyordu). Bu Task
+// `assertNever`'ın üç kopyasını TAM BU gerekçeyle (aynı sebeple birlikte
+// değişmesi gereken kod, tek yerde durmalı) birleştirmeyi ZORUNLU kılmıştı —
+// aynı standart burada da uygulanır.
 //
 // SAF (framework-bağımsız, `express`/`fastify` import YOK) — `http/`
-// altında, NE `tenancy`'ye NE `auth`'a BAĞIMLI: altı çağıranın YARISI
-// `tenancy/**`'de, YARISI `auth/**`'de/`platform/**`'de olduğu için modül
-// `tenancy → auth` (veya tersi) bağımlılığı DOĞURMAZ (PM R3 korunur).
+// altında, NE `tenancy`'ye NE `auth`'a BAĞIMLI: YEDİ tüketicinin biri hariç
+// TÜMÜ (altısı) `tenancy/**`'de VEYA `auth/**`'de/`platform/**`'de olduğu
+// için modül `tenancy → auth` (veya tersi) bağımlılığı DOĞURMAZ (PM R3
+// korunur) — yedinci tüketici (`auth/rate-limit/rate-limit.guard.ts`) de
+// `auth/**` altında olduğu için bu argümanı BOZMAZ, aksine `auth/**`
+// tarafını ağırlaştırır.
 // `errors/assert-never.ts` İSTİSNA DEĞİL — SIFIR bağımlılıklı, zaten
 // `auth/**`/`tenancy/**`/`trpc/**`'in TAMAMI TARAFINDAN BAĞIMSIZ OLARAK
 // tüketilen ortak yaprak (leaf) yardımcı, döngüsel bağımlılık DOĞURMAZ.
@@ -31,8 +46,11 @@
 // PATHS`/`AUTH_OWN_PATHS` TAM EŞLEŞMESİNİ de atlatıyordu (F2) — kanonik
 // olmayan yol hiçbir politikaya eşleşmiyor, `undefined` dönüyor, ama tRPC
 // prosedürü GENE çalıştırıyordu. Düzeltme ortak normalizer'a (BURAYA)
-// kondu — her ALTI çağıran (yukarıdaki liste) OTOMATİK ve BİREBİR AYNI
-// kanonikleştirmeyi kazanır, her birine AYRI AYRI decode EKLENMEZ.
+// kondu — ALTI YOL çağıranının (yukarıdaki listenin YOL kısmı — F10(3)'te
+// EKLENEN yedinci, sorgu-dizesi okuyucusu `rate-limit.guard.ts`, bu decode'un
+// kapsadığı `pathname` ÇÖZÜMÜNDEN ETKİLENMEZ, kendi ayrı sorgu-dizesi okuma
+// yolunu kullanır) HEPSİ OTOMATİK ve BİREBİR AYNI kanonikleştirmeyi kazanır,
+// her birine AYRI AYRI decode EKLENMEZ.
 //
 // Bozuk bir yüzde dizisi (`%ZZ` gibi) `decodeURIComponent`'i FIRLATIR —
 // bu fonksiyon o durumda ham (çözülmemiş) `pathname`'e DÜŞER (sessiz yutma
@@ -203,23 +221,88 @@ function foldTrpcMountPrefix(pathname: string): string {
 const CANONICALIZATION_ORIGIN = 'http://normalize-request-path.invalid'
 
 /**
- * `rawUrl`'in WHATWG `pathname`'ini, authority (`//host/...`) YORUMU
- * YAPISAL OLARAK İMKÂNSIZ kılınmış şekilde çözer — yukarıdaki GÜNCELLEME
- * yorumuna bkz. Ayrıştırma FIRLARSA (`new URL(...)` constructor hatası)
- * `null` döner; iki çağıran (`normalizeRequestPath`/
- * `matchesPrefixOrUnparsablePercentEncoding`) bu durumda KENDİ, AYRI
- * fail-closed varsayılanını uygular (biri HAM `rawUrl`'e düşer, diğeri
- * `true` döner) — TEK bir varsayılan BURAYA KODLANMAZ.
+ * {@link resolveCanonicalPathnameOrUnparsable} VE {@link extractOpaqueQueryParam}
+ * TARAFINDAN PAYLAŞILAN, authority-güvenli `URL` inşası (T-029 FIX turu 2,
+ * M3 — solid tur2 `medium`: `rate-limit.guard.ts`'in `extractResetTokenQueryValue`'u
+ * BU gövdeyi `rawUrl.indexOf('?')` + ham altdizge + `URLSearchParams` ile
+ * İKİNCİ, BAĞIMSIZ bir ayrıştırıcıda yeniden kuruyordu — fragman (`#...`)
+ * SOYULMUYORDU, Better Auth'un KENDİ `new URL(...)` okuması İSE soyar.
+ * Ayrıştırma FIRLARSA `null` döner; iki çağıran KENDİ, AYRI fail-closed
+ * varsayımını uygular — TEK bir varsayım BURAYA KODLANMAZ.
  */
-function resolveCanonicalPathnameOrUnparsable(rawUrl: string): string | null {
+function resolveCanonicalUrlOrUnparsable(rawUrl: string): URL | null {
   try {
-    const url = rawUrl.startsWith('/')
+    return rawUrl.startsWith('/')
       ? new URL(CANONICALIZATION_ORIGIN + rawUrl)
       : new URL(rawUrl, CANONICALIZATION_ORIGIN)
-    return url.pathname
   } catch {
     return null
   }
+}
+
+/**
+ * `rawUrl`'in WHATWG `pathname`'ini, authority (`//host/...`) YORUMU
+ * YAPISAL OLARAK İMKÂNSIZ kılınmış şekilde çözer — yukarıdaki GÜNCELLEME
+ * yorumuna bkz. Ayrıştırma FIRLARSA (`resolveCanonicalUrlOrUnparsable` `null`
+ * dönerse) `null` döner.
+ *
+ * TEK çağıranı {@link canonicalizeRequestPath}'tir (aşağıda) — `null`
+ * durumunu `{ kind: 'unparsable' }` discriminated union üyesine çevirir.
+ * `normalizeRequestPath`/`matchesPrefixOrUnparsablePercentEncoding` BU
+ * fonksiyonu DOĞRUDAN ÇAĞIRMAZ; ikisi de `canonicalizeRequestPath`'in
+ * `unparsable` üyesini okuyup KENDİ, AYRI fail-closed varsayılanını uygular
+ * (biri HAM `rawUrl`'e düşer, diğeri `true` döner) — TEK bir varsayılan
+ * BURAYA KODLANMAZ.
+ *
+ * ⚠ DÜZELTME (T-029 FIX turu 3, F10(1) — solid VE security tur3'ün BAĞIMSIZ
+ * OLARAK bulduğu AYNI kök): bu JSDoc ÖNCEDEN BİR AŞAĞIDAKİ
+ * `resolveCanonicalUrlOrUnparsable`'ın ÜSTÜNDE, KENDİ JSDoc'uyla ARDIŞIK
+ * ikinci blok olarak duruyordu. Ardışık iki JSDoc'tan TypeScript/IDE
+ * tooling'i YALNIZCA SONUNCUSUNU ilgili bildirime BAĞLAR — bu blok o yüzden
+ * ÖKSÜZ kalmıştı (gerçek sahibi olan BU fonksiyon dokümansız kalıyordu) VE
+ * çağıran listesi BAYATTI (M3'ten ÖNCEKİ şekli anlatıyordu — o zaman bu
+ * fonksiyon `normalizeRequestPath`/`matchesPrefixOrUnparsablePercentEncoding`
+ * TARAFINDAN DOĞRUDAN çağrılıyordu; M3'ten SONRA ARADA `canonicalizeRequestPath`
+ * var). Blok gerçek sahibine TAŞINDI, çağıran listesi GÜNCEL hâle getirildi.
+ */
+function resolveCanonicalPathnameOrUnparsable(rawUrl: string): string | null {
+  return resolveCanonicalUrlOrUnparsable(rawUrl)?.pathname ?? null
+}
+
+/**
+ * `rawUrl`'in WHATWG sorgu dizesini (fragman HARİÇ — WHATWG `URL`, `#`'dan
+ * sonrasını OTOMATİK ayıklar) OPAK bir parametre adı için okur (T-029 FIX
+ * turu 2, M3). Aynı authority-güvenli URL inşası (yukarıdaki
+ * {@link resolveCanonicalUrlOrUnparsable}, pathname çözümüyle PAYLAŞILIR)
+ * KULLANILIR — `apps/api`'de İKİNCİ bir bağımsız URL/sorgu-dizesi ayrıştırıcısı
+ * YAZILMAZ (bu dosyanın dosya başı yorumunun "tek ev" ilkesi). Değer OPAK
+ * kalır: decode/doğrulama/anlam çıkarma bu fonksiyonun İLGİSİ DEĞİL —
+ * çağıran kendi şemasını (ör. `.trim().min(1)`) uygular; BURADA LOGLANMAZ.
+ *
+ * `rawUrl` ayrıştırılamazsa (`unparsable`) VEYA parametre HİÇ YOKSA
+ * `undefined` döner. ⚠ DÜZELTME (T-029 FIX turu 3, F10(2) — solid VE
+ * security tur3'ün BAĞIMSIZ bulduğu AYNI kök): parametre VARSA ama DEĞERİ
+ * BOŞSA (`?token=`) bu `undefined` DEĞİL, BOŞ DİZGE (`''`) döner —
+ * `URLSearchParams.get` boş değeri `null` SAYMAZ, `?? undefined` İSE
+ * YALNIZCA `null` (parametre TAMAMEN YOK) durumunda devreye girer. ÖNCEKİ
+ * yorum "parametre YOKSA/boşsa `undefined` döner" diyerek bu ikisini
+ * YANLIŞ eşitliyordu (ÖLÇÜLDÜ:
+ * `__tests__/normalize-request-path-opaque-query-param.test.ts`'in `?token=`
+ * senaryosu, F10(2) ile eklendi). TEK varsayım burada yapılır: bu
+ * fonksiyonun bugünkü tek üretim tüketicisi (oran sınırlama hesap kapsamı,
+ * `rate-limit.guard.ts`) `undefined`'ı "bu kapsam ATLANIR, IP kapsamı YİNE
+ * uygulanır" olarak okur — TAM EŞLEŞMELİ exempt/rota kümelerinin AKSİNE bu
+ * dar bir kapsam daralması, güvenlik regresyonu DEĞİL. Boş dizge (`''`) İSE
+ * tüketiciye AYNEN ulaşır — BUGÜN zararsızdır çünkü TEK tüketici
+ * (`rate-limit.guard.ts:170`'in `resetTokenQuerySchema`) `.trim().min(1)`
+ * uygular ve boş dizgeyi REDDEDER (dolaylı olarak `undefined` İLE AYNI
+ * sonuca ulaşır) — ama bu DAVRANIŞ TÜKETİCİDE, bu fonksiyonun KENDİ
+ * sözleşmesinde DEĞİL; iddiaya güvenen İKİNCİ bir tüketici boş dizgeyi
+ * "mevcut değer" SAYABİLİR.
+ */
+export function extractOpaqueQueryParam(rawUrl: string, paramName: string): string | undefined {
+  const url = resolveCanonicalUrlOrUnparsable(rawUrl)
+  return url?.searchParams.get(paramName) ?? undefined
 }
 
 // solid FIX turu 1, M-1 (medium) — `normalizeRequestPath` ile

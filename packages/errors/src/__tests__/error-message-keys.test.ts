@@ -59,7 +59,9 @@ describe('ERROR_MESSAGE_KEYS', () => {
   it('PASSWORD_POLICY_NOT_MET ve PASSWORD_BREACHED kendi YENİ ve BİRBİRİNDEN AYRI anahtarlarını taşır', () => {
     expect(ERROR_MESSAGE_KEYS.PASSWORD_POLICY_NOT_MET).toBe('errors.auth.passwordPolicyNotMet')
     expect(ERROR_MESSAGE_KEYS.PASSWORD_BREACHED).toBe('errors.auth.passwordBreached')
-    expect(ERROR_MESSAGE_KEYS.PASSWORD_POLICY_NOT_MET).not.toBe(ERROR_MESSAGE_KEYS.PASSWORD_BREACHED)
+    expect(ERROR_MESSAGE_KEYS.PASSWORD_POLICY_NOT_MET).not.toBe(
+      ERROR_MESSAGE_KEYS.PASSWORD_BREACHED,
+    )
   })
 })
 

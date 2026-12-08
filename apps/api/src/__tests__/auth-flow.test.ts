@@ -723,7 +723,7 @@ describe('T-029 password policy on delegated auth routes', () => {
       const openCircuitSignup = await signUp(SIGN_UP_PASSWORD)
       expect(openCircuitSignup.status).toBe(200)
       expect(checkCount).toBe(4)
-      expect(logs.getFullText()).toContain('"msg":"hibpUnavailable"')
+      expect(logs.getFullText()).toContain('"msg":"parola sızıntı kontrolü kullanılamıyor"')
       expect(logs.getFullText()).toContain('"cause":"circuitOpen"')
       expect(logs.getFullText()).not.toContain(SIGN_UP_PASSWORD)
     } finally {

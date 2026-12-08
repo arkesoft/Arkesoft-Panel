@@ -1,5 +1,15 @@
 # @arkesoft/superadmin
 
+## 0.14.0
+
+### Patch Changes
+
+- Updated dependencies [fddac44]
+  - @arkesoft/trpc@0.9.0
+  - @arkesoft/errors@0.14.0
+  - @arkesoft/i18n@0.14.0
+  - @arkesoft/ui@0.14.0
+
 ## 0.13.0
 
 ### Patch Changes

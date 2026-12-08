@@ -130,9 +130,12 @@ export type RateLimitWindowKind = 'login' | 'reset'
  *     Better Auth'un `requestPasswordResetCallback`'in ürettiği URL'den
  *     TAŞINIR). HAM, OPAK dize olarak `RateLimitService.buildScopeKey`'e
  *     geçer (HMAC'lenir, decode/doğrulama YAPILMAZ) — `twoFactorChallengeOrSession`
- *     İLE AYNI "opak oku, kütüphaneye doğrulatma" ilkesi. Gövdede `token`
- *     YOKSA hesap kapsamı ATLANIR (`'emailBody'`'nin AYNI "yoksa atla"
- *     deseni).
+ *     İLE AYNI "opak oku, kütüphaneye doğrulatma" ilkesi. GÜNCELLEME (T-029
+ *     FIX turu 1, F5 — security tur1 `medium`): Better Auth'un KENDİSİ
+ *     token'ı `ctx.body.token || ctx.query?.token` okuduğu için gövdede
+ *     `token` YOKSA (veya boş/yalnızca boşluksa) `rate-limit.guard.ts`
+ *     SORGU DİZESİNDEKİ `token`'a DÜŞER; İKİSİ DE YOKSA hesap kapsamı
+ *     ATLANIR (`'emailBody'`'nin AYNI "yoksa atla" deseni).
  */
 export type RateLimitAccountScopeSource =
   'emailBody' | 'sessionUserId' | 'twoFactorChallengeOrSession' | 'resetTokenBody'

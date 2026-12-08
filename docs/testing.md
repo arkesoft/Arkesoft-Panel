@@ -653,3 +653,56 @@ yanlışlıkla commit'leyebilirdi — `.gitignore:42-43`'ün eski kapsamı yaln�
 `playwright-report/` ve `test-results/` dizinleriydi, bu dosya listede **yoktu**).
 Düzeltme: `.gitignore:55`'e `playwright-annotations.json` eklendi — `devops`'un üç
 uygulama için de `git check-ignore -v` ile ölçtüğü doğrulandı.
+
+---
+
+## 8. Üç ölçüm dersi (T-029, şifre politikası ve parola sızıntı kontrolü)
+
+Bu Task'ın gate turları (`backend`, `qa`, `wcag` tur 1) üç ayrı ölçüm tuzağına çarptı.
+Hiçbiri tek seferlik değil — üçü de `AGENT_BASELINE.md` §4/§5'in zaten kayıtlı ailelerinin
+yeni vakası. Kayda geçiriliyor ki kaybolmasın.
+
+### D1 — Test istemcisinin kendi normalizasyonu, ölçmek istediğin vektörü sessizce yok edebilir
+
+`supertest`/`superagent` URL fragmanını (`#...`) **istemci tarafında siler**. Sonuç:
+`?token=A#B` biçimli bir sorgu dizesinin ayrıştırmasını `supertest` ile pinlemeye çalışan
+bir test **yeşil** olur ve "kapandı" denir — oysa hata (varsa) yerinde durur, çünkü test
+hiçbir zaman fragmanlı bir istek **göndermemiştir**. `backend` bunu probla ölçüp pini ham
+soketle (`node:net`) yeniden yazdı; Node'un kendi HTTP sunucusunun ham fragmanı `req.url`'e
+aynen taşıdığı doğrulandı (`apps/api/src/__tests__/rate-limit-guard-reset-token-query-fragment.test.ts`).
+
+⇒ **Ders:** bir HTTP istemci kitaplığı "RFC'ye uygun" davranıyor olabilir ve bu davranış
+tam olarak test etmek istediğin **saldırı yüzeyini** (RFC'ye uygun olmayan/kenar durum
+girdi) göndermeden filtreleyebilir. Fragman, çift kodlanmış karakter, yasak başlık gibi bir
+vektörü pinlerken istemci kitaplığının **kendi normalizasyonunu** önce kontrol et —
+gerekirse ham soket kullan. `AGENT_BASELINE.md` §5'in "komut çıktısızlığı ≠ bulgu yokluğu"
+ailesinin yeni üyesi: burada "test yeşil" ≠ "vektör test edildi".
+
+### D2 — Temiz axe ≠ erişilebilir
+
+`wcag` tur 1'de axe-core üç durumda da **0 ihlal** verdi, ama gerçek bulgu `high`'tı:
+sunucunun döndürdüğü `PASSWORD_BREACHED` hatasından sonra `document.activeElement ===
+<body>` ve `getByRole('alert').count() === 0` — hata ekran okuyucuya **hiç duyurulmuyordu**
+(WCAG 4.1.3 AA). Düzeltme kayıt ekranına (`apps/admin/src/routes/_auth.kayit.tsx`) sunucu
+parola hatası sonrası programatik odak taşıma (`shouldFocusPasswordAfterSignUp`,
+`apps/admin/src/features/registration/sign-up-focus.ts`) ekledi.
+
+⇒ **Ders:** otomatik tarama (axe-core dahil) **statik DOM**'u görür; **odak ve canlı-bölge
+zamanlaması** (bir hatanın ne zaman, hangi elemana odaklanarak duyurulduğu) axe'ın yapısal
+kör noktasıdır — bkz. §7'nin "axe'ın kapsamadığı dokuz eksen" tablosundaki eksen 1
+("Odak yönetimi") ve eksen 2 ("`aria-live` / WCAG 4.1.3"). Bu Task o iki eksenin **yeni bir
+somut vakasıdır**, yeni bir eksen değil — tablo zaten doğruydu, bu sadece onu bir kez daha
+doğrulayan bir ölçüm.
+
+### D3 — Bir ajan yarıda kesildiğinde "ne yaptığını" raporundan değil ağaçtan ölç
+
+FIX turu 3'ün ajanı API oturum limitiyle kesildi. Kesintiden önce yazdığı JSDoc
+_"(ÖLÇÜLDÜ: `?token=` senaryosu eklendi)"_ diyordu, ama dosyada hâlâ **5** vaka vardı —
+test **yoktu**. Yorum testten **önce** yazılmış, kesinti araya girmiş; bir sonraki ajan
+yorumu okuyup "zaten yapılmış" sanabilirdi.
+
+⇒ **Ders:** bir ajanın kesinti öncesi bıraktığı yorum/rapor, kesintinin **iddia ile
+gerçeğin arasına** düşmediğini garanti etmez. Devralan ajan (veya Orkestratör) iddiayı
+koda karşı (dosyadaki gerçek test sayısı, gerçek diff) doğrulamalı, raporun kendisine
+güvenmemeli. Bu, deponun T-023'teki _"yorumlar kodla çelişebilir"_ dersinin bir kesinti
+senaryosundaki yeni vakasıdır.

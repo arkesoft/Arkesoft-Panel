@@ -2,7 +2,10 @@
 // A-A29-6 + KARAR 9)
 //
 // `password-policy.guard.ts`'in (S6/S7, bu dosyanın DIŞINDA) HIBP sonucu
-// `BreachCheckResult.kind === 'breached'` iken fırlattığı TEK hata.
+// `PasswordBreachResult.outcome === 'breached'` iken fırlattığı TEK hata
+// (T-029 FIX turu 2, solid tur2 `low` — bu satır ÖNCEDEN BAYAT bir tip/alan
+// adı taşıyordu, `BreachCheckResult.kind`; o tip/alan hiçbir zaman mevcut
+// değildi, yalnızca BU YORUM düzeltildi, tip adları RENAME EDİLMEDİ).
 // `PasswordPolicyViolationError`'dan (yerel politika ihlali) BİLİNÇLİ OLARAK
 // AYRI bir koddur — AC-3: "politika hatasından AYRI kod".
 //

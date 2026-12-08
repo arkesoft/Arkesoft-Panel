@@ -96,6 +96,7 @@ import { describeErrorCause } from '../../errors/describe-error-cause.js'
 import { RateLimitExceededError } from '../../errors/domain/rate-limit-exceeded.error.js'
 import type { RateLimitScope } from '../../errors/domain/rate-limit-exceeded.error.js'
 import type { HttpRequestLike, HttpResponseWithLifecycle } from '../../http/http-request.types.js'
+import { extractOpaqueQueryParam } from '../../http/normalize-request-path.js'
 import { getRequestContext } from '../../request-context/request-context.accessors.js'
 import { resolveClientIp } from './client-ip.js'
 import type { RateLimitAccountScopeSource, RateLimitWindowKind } from './rate-limit.policy.js'
@@ -139,10 +140,58 @@ function extractAccountScopeValue(body: unknown): string | undefined {
  */
 const resetTokenBodySchema = z.object({ token: z.string().trim().min(1) }).loose()
 
-/** `undefined` → gövdede kullanılabilir bir `token` YOK (hesap kapsamı ATLANIR, IP kapsamı YİNE uygulanır). */
-function extractResetTokenScopeValue(body: unknown): string | undefined {
+/**
+ * T-029 FIX turu 1, F5 (security tur1 `medium`, `rate-limit.guard.ts:140-146`
+ * — qa tur1'in GERÇEK HTTP ile davranışsal doğruladığı) — Better Auth'un
+ * KENDİ `resetPassword` uç noktası token'ı `ctx.body.token || ctx.query?.token`
+ * olarak okur (`better-auth@1.7.14`, `api/routes/password.mjs:149`) ve
+ * `AuthController.buildBetterAuthRequest` isteğin TAM `url`'ini (sorgu dizesi
+ * DAHİL) Better Auth'a OLDUĞU GİBİ forward eder — bu yüzden
+ * `POST /auth/reset-password?token=XYZ` (gövdede token YOK) Better Auth için
+ * GEÇERLİ bir istektir ama bu guard'ın hesap kapsamı ÖNCEDEN bunu hiç
+ * GÖRMÜYORDU (yalnızca IP kapsamı kalıyordu, hesap kovası SESSİZCE ölü
+ * kalıyordu).
+ *
+ * GÜNCELLEME (T-029 FIX turu 2, M3 — solid tur2 `medium`): sorgu dizesi
+ * ÖNCEDEN bu dosyada `rawUrl.indexOf('?')` + ham altdizge + `URLSearchParams`
+ * ile, `apps/api`'DE İKİNCİ BAĞIMSIZ bir URL ayrıştırıcısı kurularak okunuyordu
+ * — oysa `http/normalize-request-path.ts` TAM BU İŞ İÇİN TEK EV (dosyanın
+ * kendi dosya başı yorumu). Sapma YAPISALDI: WHATWG `URL` (Better Auth'un
+ * KENDİ okuması) fragmanı (`#...`) SOYAR, ham `URLSearchParams(altdizge)` İSE
+ * SOYMAZ — `?token=A#B` için bu guard `'A#B'`, Better Auth `'A'` okuyordu,
+ * İKİ KATMAN farklı hesap-kapsamı anahtarı üretiyordu (hesap kovası `#`
+ * SONRASI değiştirilerek SÜRESİZ "tazelenebilir" hâle geliyordu — kovanın
+ * KENDİSİ zaten saldırgan kontrolünde olduğu için somut bir yetenek kazancı
+ * YOK, ama ikinci ayrıştırıcının KENDİSİ bir DRY/katman ihlaliydi). Düzeltme:
+ * ortak `extractOpaqueQueryParam()`'a (BURAYA, `http/normalize-request-path.ts`)
+ * devredildi — değer YİNE OPAK kalır (decode/doğrulama YOK, `resetTokenBodySchema`
+ * İLE AYNI `.trim().min(1)` ilkesi) ve HİÇBİR YERDE LOGLANMAZ.
+ */
+const resetTokenQuerySchema = z.string().trim().min(1)
+
+/** `undefined` → `rawUrl`'de sorgu dizesi YOK veya `token` parametresi YOK/boş. */
+function extractResetTokenQueryValue(rawUrl: string): string | undefined {
+  const rawToken = extractOpaqueQueryParam(rawUrl, 'token')
+  if (rawToken === undefined) {
+    return undefined
+  }
+
+  const parsed = resetTokenQuerySchema.safeParse(rawToken)
+  return parsed.success ? parsed.data : undefined
+}
+
+/**
+ * `undefined` → GÖVDEDE de SORGU DİZESİNDE de kullanılabilir bir `token` YOK
+ * (hesap kapsamı ATLANIR, IP kapsamı YİNE uygulanır). Gövde ÖNCE denenir —
+ * Better Auth'un KENDİ `ctx.body.token || ctx.query?.token` ÖNCELİK
+ * SIRASIYLA AYNI (dosya başı GÜNCELLEME yorumuna bkz).
+ */
+function extractResetTokenScopeValue(body: unknown, rawUrl: string): string | undefined {
   const parsed = resetTokenBodySchema.safeParse(body)
-  return parsed.success ? parsed.data.token : undefined
+  if (parsed.success) {
+    return parsed.data.token
+  }
+  return extractResetTokenQueryValue(rawUrl)
 }
 
 /**
@@ -178,7 +227,7 @@ function resolveAccountScopeValue(
     case 'twoFactorChallengeOrSession':
       return extractTwoFactorVerifyAccountScope(req.headers['cookie'], env)
     case 'resetTokenBody':
-      return extractResetTokenScopeValue(req.body)
+      return extractResetTokenScopeValue(req.body, req.url)
     default:
       return assertNever(source, 'rate-limit.guard.ts: RateLimitAccountScopeSource')
   }

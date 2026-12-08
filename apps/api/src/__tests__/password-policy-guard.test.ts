@@ -68,11 +68,11 @@ describe('PasswordPolicyGuard', () => {
         durationMs: expect.any(Number) as unknown,
         circuit: 'closed',
       },
-      'hibpUnavailable',
+      'parola sızıntı kontrolü kullanılamıyor',
     )
     expect(warn).toHaveBeenLastCalledWith(
       { outcome: 'unavailable', cause: 'circuitOpen', durationMs: 0, circuit: 'open' },
-      'hibpUnavailable',
+      'parola sızıntı kontrolü kullanılamıyor',
     )
     await expect(
       guard.canActivate(context('/auth/reset-password', { newPassword: 'short' })),

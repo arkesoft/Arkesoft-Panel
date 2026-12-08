@@ -1,5 +1,14 @@
 # @arkesoft/db
 
+## 0.14.0
+
+### Patch Changes
+
+- Updated dependencies [fddac44]
+  - @arkesoft/errors@0.14.0
+  - @arkesoft/config@0.14.0
+  - @arkesoft/themes-modern@0.1.10
+
 ## 0.13.0
 
 ### Patch Changes

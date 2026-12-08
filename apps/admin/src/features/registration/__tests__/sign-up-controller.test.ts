@@ -52,6 +52,48 @@ describe('SignUpController — submitSignUp', () => {
     })
   })
 
+  it('hata: sunucu PASSWORD_BREACHED döndürürse `passwordError` bayrağı true olur (wcag gate tur1/F6 — `_auth.kayit.tsx`nın odak kararının girdisi)', async () => {
+    const signUp = vi.fn().mockResolvedValue({
+      kind: 'error',
+      error: { kind: 'known', code: 'PASSWORD_BREACHED', requestId: null, fields: null },
+    })
+    const controller = new SignUpController(
+      { signUp, resendVerificationEmail: vi.fn() },
+      () => 'Bu şifre daha önce bir veri sızıntısında ele geçirilmiş görünüyor.',
+      vi.fn(),
+    )
+
+    await controller.submitSignUp('kullanici@ornek.com', 'sifre-123')
+
+    expect(controller.getState()).toEqual({
+      step: 'form',
+      isSubmitting: false,
+      errorMessage: 'Bu şifre daha önce bir veri sızıntısında ele geçirilmiş görünüyor.',
+      passwordError: true,
+    })
+  })
+
+  it('hata: sunucu PASSWORD_POLICY_NOT_MET döndürürse `passwordError` bayrağı true olur (savunma derinliği dalı)', async () => {
+    const signUp = vi.fn().mockResolvedValue({
+      kind: 'error',
+      error: { kind: 'known', code: 'PASSWORD_POLICY_NOT_MET', requestId: null, fields: null },
+    })
+    const controller = new SignUpController(
+      { signUp, resendVerificationEmail: vi.fn() },
+      () => 'Şifren bu kuralları karşılamıyor.',
+      vi.fn(),
+    )
+
+    await controller.submitSignUp('kullanici@ornek.com', 'sifre-123')
+
+    expect(controller.getState()).toEqual({
+      step: 'form',
+      isSubmitting: false,
+      errorMessage: 'Şifren bu kuralları karşılamıyor.',
+      passwordError: true,
+    })
+  })
+
   it('adım "form" DEĞİLKEN ikinci bir submitSignUp çağrısı YOK SAYILIR (çift gönderim savunması)', async () => {
     const signUp = vi.fn().mockResolvedValue({ kind: 'signed-up' })
     const controller = new SignUpController(

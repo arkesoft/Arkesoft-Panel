@@ -1,5 +1,11 @@
 # @arkesoft/themes-modern
 
+## 0.1.10
+
+### Patch Changes
+
+- @arkesoft/theme-sdk@0.1.11
+
 ## 0.1.9
 
 ### Patch Changes

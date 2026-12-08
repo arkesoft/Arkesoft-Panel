@@ -16,6 +16,13 @@
 // ayrı bildirimi render EDİLMİYOR: bkz. `sign-up-controller.ts` dosya başı
 // yorumu (Better Auth'un enumeration-savunması bu ayrımı YAPISAL olarak
 // sızdırmıyor).
+//
+// `wcag` gate tur1 DÜZELTMESİ (F6, ROADMAP v0.0.15.2/T-029): sunucunun
+// döndürdüğü `PASSWORD_BREACHED`/`PASSWORD_POLICY_NOT_MET` ekran okuyucuya
+// HİÇ duyurulmuyordu (odak taşınmıyordu, canlı bölge yoktu — WCAG 4.1.3).
+// `onSubmit`'teki `shouldFocusPasswordAfterSignUp` kontrolü artık bu durumda
+// odağı şifre alanına geri taşıyor (bkz. `../features/registration/
+// sign-up-focus.js` dosya başı — `TwoFactorSetupWizard.tsx`'in AYNI deseni).
 import { zodResolver } from '@hookform/resolvers/zod'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState, type JSX } from 'react'
@@ -33,6 +40,7 @@ import {
   SignUpController,
   type SignUpState,
 } from '../features/registration/sign-up-controller.js'
+import { shouldFocusPasswordAfterSignUp } from '../features/registration/sign-up-focus.js'
 
 const signUpFormSchema = z
   .object({
@@ -91,6 +99,7 @@ function SignUpPage(): JSX.Element {
   const {
     register,
     handleSubmit,
+    setFocus,
     formState: { errors },
   } = useForm<SignUpFormValues>({
     resolver: zodResolver(signUpFormSchema),
@@ -118,6 +127,17 @@ function SignUpPage(): JSX.Element {
 
   const onSubmit = handleSubmit(async (values) => {
     await controller.submitSignUp(values.email, values.password)
+    // `wcag` gate tur1/F6 (T-029) — `TwoFactorSetupWizard.tsx`'in AYNI
+    // deseni (`wcag` FIX turu 4/M-W1): sunucu `PASSWORD_POLICY_NOT_MET`/
+    // `PASSWORD_BREACHED` döndürürse (`controller.getState()` SENKRON,
+    // `await`'ten SONRA güncel) odak şifre alanına geri döner — ekran
+    // okuyucu alana girince `Input.error` + `aria-describedby` zincirini
+    // okur (4.1.3 Status Messages, odak hedefinin açıklaması aracılığıyla
+    // karşılanır); ayrı/kopuk bir `role="alert"` kutusu İCAT EDİLMEZ (bkz.
+    // `../features/registration/sign-up-focus.js` dosya başı).
+    if (shouldFocusPasswordAfterSignUp(controller.getState())) {
+      setFocus('password')
+    }
   })
 
   // Controller'ın `isSubmitting`'i (`submitSignUp`'ın SENKRON setState'i,

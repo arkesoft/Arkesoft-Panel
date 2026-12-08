@@ -11,5 +11,12 @@ export function mapPasswordRange(body: string, suffix: string): PasswordBreachRe
       breached = true
     }
   }
-  return { outcome: breached ? 'breached' : 'clean' }
+  // T-029 FIX turu 1, F3 — `PasswordBreachResult`'ın `'breached'`/`'clean'`
+  // ÜÇ AYRI üyeye bölünmesinden SONRA (`types.ts`'in dosya başı yorumu) TEK
+  // bir `{ outcome: breached ? 'breached' : 'clean' }` ifadesi artık
+  // `outcome: 'breached' | 'clean'` İKİ LİTERALLİ bir TİP üretir — bu, iki AYRI
+  // birleşim üyesinin HİÇBİRİNE ayrı ayrı atanamaz (TS union atanabilirliği
+  // kaynağın TEK bir üyeye uymasını ister). Dalları AYIRMAK her birinin KENDİ,
+  // tek-literal üyesine uymasını sağlar.
+  return breached ? { outcome: 'breached' } : { outcome: 'clean' }
 }
